@@ -185,20 +185,10 @@ def employee_login():
 @app.route("/logout")
 def logout():
     session.clear(); return redirect(url_for("login"))
-
 @app.route("/")
-@admin_required
 def home():
-    e=q("SELECT COUNT(*) n FROM employees WHERE username<>'admin'",one=True)["n"]
-    c=q("SELECT COUNT(*) n FROM courses",one=True)["n"]
-    m=q("SELECT COUNT(*) n FROM messages",one=True)["n"]
-    return page("لوحة التحكم",f"""<div class='grid'>
-    <div class='card'>الموظفون<div class='big'>{e}</div></div>
-    <div class='card'>الدورات<div class='big'>{c}</div></div>
-    <div class='card'>التعاميم<div class='big'>{m}</div></div>
-    </div><div class='card'><h3>مرحباً بك</h3>
-    <p>من هنا تدير التدريب والتأهيل والتواصل والحضور.</p></div>""")
-
+    with open("index.html", "r", encoding="utf-8") as f:
+        return f.read()
 @app.route("/employees",methods=["GET","POST"])
 @admin_required
 def employees():
