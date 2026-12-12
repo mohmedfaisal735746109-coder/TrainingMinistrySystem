@@ -89,9 +89,54 @@ tr:hover td{background:#fafcfd}
 
 <div id="login" class="login-wrap">
   <div class="login-card">
+
     <div class="login-top">
-      <img class="login-logo" src="/static/ministry_header.jpg" alt="وزارة التعليم العالي والبحث العلمي">
+      <img class="login-logo"
+           src="/static/ministry_header.jpg"
+           alt="وزارة التعليم العالي والبحث العلمي">
     </div>
+
+    <div class="login-body">
+      <h1 class="login-title">نظام إدارة التدريب والتأهيل</h1>
+
+      <p class="login-sub">
+        وزارة التعليم العالي والبحث العلمي
+      </p>
+
+      <button class="btn"
+              style="width:100%;margin-bottom:10px"
+              onclick="selectLogin('admin')">
+        👨‍💼 تسجيل دخول مدير النظام
+      </button>
+
+      <button class="btn blue"
+              style="width:100%"
+              onclick="selectLogin('employee')">
+        👨‍💻 تسجيل دخول الموظف
+      </button>
+
+      <div id="loginFields" style="margin-top:20px">
+
+        <label>البريد الإلكتروني</label>
+        <input id="email" placeholder="البريد الإلكتروني">
+
+        <label>كلمة المرور</label>
+        <input id="password"
+               type="password"
+               placeholder="كلمة المرور">
+
+        <button class="btn"
+                style="width:100%;margin-top:12px"
+                onclick="login()">
+          تسجيل الدخول
+        </button>
+
+        <div id="err" class="error"></div>
+
+      </div>
+    </div>
+  </div>
+</div>
     <div class="login-body">
       <h1 class="login-title">نظام إدارة التدريب والتأهيل</h1>
       <p class="login-sub">بوابة إلكترونية لإدارة الموظفين والدورات والبرامج التدريبية</p>
@@ -267,6 +312,22 @@ async function addUser(){
   await api("/users",{method:"POST",body:JSON.stringify({
     full_name:$("un").value,email:$("um").value,password:$("up").value,role:$("ur").value
   })});loadUsers()
+}let loginType="admin";
+
+function selectLogin(type){
+  loginType=type;
+
+  $("email").value="";
+  $("password").value="";
+  $("err").textContent="";
+
+  if(type==="admin"){
+    $("email").placeholder="البريد الإلكتروني لمدير النظام";
+    $("password").placeholder="كلمة مرور المدير";
+  }else{
+    $("email").placeholder="البريد الإلكتروني للموظف";
+    $("password").placeholder="رقم جوال الموظف";
+  }
 }
 if(token)start();
 </script>
