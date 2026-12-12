@@ -162,17 +162,25 @@ def login():
 @app.route("/employee-login", methods=["GET","POST"])
 def employee_login():
     if request.method=="POST":
-        u=request.form.get("username","").strip()
-        p=request.form.get("password","")
-        row=q("SELECT * FROM employees WHERE username=?", (u,), one=True)
-        if row and u!="admin" and row["password_hash"] and check_password_hash(row["password_hash"],p):
-            session.clear(); session["role"]="employee"; session["employee_id"]=row["id"]
+        email=request.form.get("username","").strip()
+        phone=request.form.get("password","").strip()
+
+        row=q("SELECT * FROM employees WHERE username=?", (email,), one=True)
+
+        if row and email!="admin" and row["password_hash"] and check_password_hash(row["password_hash"],phone):
+            session.clear()
+            session["role"]="employee"
+            session["employee_id"]=row["id"]
             return redirect(url_for("employee_portal"))
-        flash("بيانات الدخول غير صحيحة")
+
+        flash("البريد الإلكتروني أو رقم الجوال غير صحيح")
+
     return page("دخول الموظفين", """<div class='form' style='max-width:430px;margin:auto'>
-    <form method='post'><input name='username' placeholder='اسم المستخدم' required>
-    <input name='password' type='password' placeholder='كلمة المرور' required>
-    <button>دخول الموظف</button></form></div>""")
+    <form method='post'>
+    <input name='username' type='email' placeholder='البريد الإلكتروني' required>
+    <input name='password' type='password' placeholder='رقم الجوال' required>
+    <button>دخول الموظف</button>
+    </form></div>""")
 
 @app.route("/logout")
 def logout():
