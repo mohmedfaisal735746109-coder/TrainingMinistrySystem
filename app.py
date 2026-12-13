@@ -116,7 +116,7 @@ th{background:#eaf0f5}
 
 def page(title, body):
     alerts = "".join(f"<div class='alert'>{m}</div>" for m in session.pop("_flashes", []))
-    return render_template_string(CSS + """
+    return render_template_string("<style>" + CSS + "</style>" + """
 <header><h1>نظام إدارة التدريب والتأهيل</h1><div>وزارة التعليم العالي والبحث العلمي</div></header>
 <nav>
 {% if session.get('role')=='admin' %}
