@@ -2,7 +2,7 @@
 import os, secrets
 from datetime import datetime
 from functools import wraps
-from flask import Flask, request, redirect, url_for, render_template_string, session, flash
+from flask import Flask, request, redirect, url_for, render_template_string, session, flash, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 
 try:
