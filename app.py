@@ -144,20 +144,33 @@ def emp_required(fn):
         return fn(*a, **kw)
     return wrap
 
-@app.route("/login", methods=["GET","POST"])
-def login():
-    if request.method=="POST":
-        u=request.form.get("username","").strip()
-        p=request.form.get("password","")
-        row=q("SELECT * FROM employees WHERE username=?", (u,), one=True)
-        if row and u=="admin" and check_password_hash(row["password_hash"],p):
-            session.clear(); session["role"]="admin"; session["employee_id"]=row["id"]
-            return redirect(url_for("home"))
-        flash("بيانات الدخول غير صحيحة")
-    return page("دخول الإدارة", """<div class='form' style='max-width:430px;margin:auto'>
-    <form method='post'><input name='username' placeholder='اسم المستخدم' required>
-    <input name='password' type='password' placeholder='كلمة المرور' required>
-    <button>دخول</button></form></div>""")
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    data = request.get_json(silent=True) or {}
+
+    u = str(data.get("username", "")).strip()
+    p = str(data.get("password", ""))
+
+    row = q(
+        "SELECT * FROM employees WHERE username=?",
+        (u,),
+        one=True
+    )
+
+    if row and u == "admin" and check_password_hash(row["password_hash"], p):
+        session.clear()
+        session["role"] = "admin"
+        session["employee_id"] = row["id"]
+
+        return jsonify({
+            "success": True,
+            "redirect": "/"
+        })
+
+    return jsonify({
+        "success": False,
+        "message": "بيانات الدخول غير صحيحة"
+    }), 401
 
 @app.route("/employee-login", methods=["GET","POST"])
 def employee_login():
