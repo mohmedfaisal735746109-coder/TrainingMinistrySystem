@@ -197,7 +197,7 @@ def api_login():
         one=True
     )
 
-    if row and u == "admin" and check_password_hash(row["password_hash"], p):
+    if row and u == "mohmedfaisal735746109@gmail.com" and check_password_hash(row["password_hash"], p):
         session.clear()
         session["role"] = "admin"
         session["employee_id"] = row["id"]
