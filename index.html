@@ -6,335 +6,662 @@
 <title>نظام إدارة التدريب والتأهيل</title>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#102a43">
-<link rel="icon" href="/static/ministry_header.jpg">
-<style>>
-<meta name="theme-color" content="#102a43">
-<link rel="icon" href="/static/ministry_header.jpg">
-:root{
-  --navy:#102a43;--navy2:#173f5f;--red:#b3131b;--red2:#8f0f16;
-  --gold:#c49a3a;--bg:#f5f7fa;--text:#17212b;--muted:#6b7280;
-  --card:#fff;--line:#e7eaf0;--shadow:0 10px 30px rgba(16,42,67,.08)
-}
+
+<style>
 *{box-sizing:border-box}
-body{margin:0;font-family:"Tahoma","Arial",sans-serif;background:
-linear-gradient(135deg,#f7f9fb 0%,#eef2f6 100%);color:var(--text)}
-button,input,select{font-family:inherit}
-.hide{display:none!important}
-.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px}
-.login-card{width:min(520px,100%);background:#fff;border-radius:28px;box-shadow:0 25px 70px rgba(16,42,67,.14);overflow:hidden;border:1px solid #edf0f4}
-.login-top{background:linear-gradient(135deg,var(--navy),#214e70);padding:20px 22px;text-align:center}
-.login-logo{width:100%;max-height:105px;object-fit:contain;background:#fff;border-radius:16px;padding:8px}
-.login-body{padding:28px}
-.login-title{font-size:24px;font-weight:800;margin:0 0 7px;color:var(--navy)}
-.login-sub{color:var(--muted);margin:0 0 22px}
-label{display:block;font-weight:700;margin:12px 0 7px}
-input,select{width:100%;padding:13px 14px;border:1px solid #d8dee7;border-radius:12px;outline:none;background:#fff}
-input:focus,select:focus{border-color:var(--navy2);box-shadow:0 0 0 3px rgba(23,63,95,.08)}
-.btn{background:var(--red);color:#fff;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;font-weight:700;transition:.2s}
-.btn:hover{transform:translateY(-1px);filter:brightness(.96)}
-.btn.blue{background:var(--navy)}
-.btn.gray{background:#59636e}
-.btn.danger{background:#a30f1a}
-.error{color:#a30f1a;background:#fff2f3;border-radius:10px;padding:10px;margin-top:12px;min-height:20px}
 
-.top{background:linear-gradient(135deg,var(--navy) 0%,#1b4565 70%,var(--red2) 100%);color:#fff;padding:12px 18px;box-shadow:0 6px 20px rgba(16,42,67,.15);position:sticky;top:0;z-index:20}
-.top-inner{max-width:1250px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}
-.brand{display:flex;align-items:center;gap:15px;min-width:0}
-.brand-logo{width:240px;max-height:62px;object-fit:contain;background:#fff;border-radius:12px;padding:4px}
-.brand-text{min-width:0}
-.brand-text h2{margin:0;font-size:20px;white-space:nowrap}
-.brand-text div{opacity:.86;margin-top:4px;font-size:13px}
-.user-chip{display:flex;align-items:center;gap:10px;white-space:nowrap}
-.avatar{width:40px;height:40px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:900}
-
-nav{background:#fff;border-bottom:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.04)}
-.nav-inner{max-width:1250px;margin:auto;display:flex;gap:7px;padding:9px 14px;overflow:auto}
-nav button{border:0;background:transparent;color:#34495e;padding:11px 17px;border-radius:11px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
-nav button.active,nav button:hover{background:#eef3f7;color:var(--navy);box-shadow:inset 0 -2px 0 var(--red)}
-
-.wrap{max-width:1250px;margin:24px auto;padding:0 16px}
-.hero{background:linear-gradient(135deg,var(--navy),#245878);color:#fff;border-radius:24px;padding:28px 30px;margin-bottom:18px;position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.05);left:-80px;top:-100px}
-.hero h1{margin:0 0 7px;font-size:28px}
-.hero p{margin:0;opacity:.88}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
-.stat-card{position:relative;overflow:hidden}
-.stat-card:before{content:"";position:absolute;right:0;top:0;width:5px;height:100%;background:var(--red)}
-.stat{font-size:34px;font-weight:900;color:var(--navy);margin-top:8px}
-.muted{color:var(--muted)}
-.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
-.section-head h2{margin:0}
-.row{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden}
-th,td{padding:12px 10px;border-bottom:1px solid #edf0f3;text-align:right}
-th{background:#f7f9fb;color:#34495e;font-size:13px}
-tr:hover td{background:#fafcfd}
-.badge{display:inline-block;background:#eef3f7;color:var(--navy);padding:4px 9px;border-radius:999px;font-size:12px}
-.empty{padding:35px;text-align:center;color:var(--muted)}
-.footer{text-align:center;color:#7b8490;padding:25px 10px 40px;font-size:13px}
-
-@media(max-width:900px){
- .grid{grid-template-columns:repeat(2,1fr)}
- .brand-logo{width:180px}.brand-text h2{font-size:17px}
+body{
+  margin:0;
+  font-family:Tahoma,Arial,sans-serif;
+  background:linear-gradient(135deg,#f5f7fa,#eaf0f5);
+  color:#17212b;
 }
-@media(max-width:650px){
- .top{position:static}.top-inner{align-items:flex-start}
- .brand-logo{width:125px;max-height:52px}.brand-text{display:none}
- .user-chip .btn{padding:9px 12px}
- .grid{grid-template-columns:1fr 1fr;gap:10px}
- .card{padding:15px;border-radius:16px}
- .hero{padding:22px}.hero h1{font-size:22px}
- .row{grid-template-columns:1fr}
- th,td{padding:9px 7px;font-size:12px}
+
+button,input{
+  font-family:inherit;
+}
+
+.login-wrap{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+}
+
+.login-card{
+  width:min(500px,100%);
+  background:#fff;
+  border-radius:28px;
+  box-shadow:0 20px 60px rgba(16,42,67,.15);
+  overflow:hidden;
+}
+
+.login-header{
+  background:linear-gradient(135deg,#102a43,#245878);
+  color:#fff;
+  padding:30px 20px;
+  text-align:center;
+}
+
+.logo-box{
+  width:100%;
+  max-width:330px;
+  height:100px;
+  margin:auto;
+  background:#fff;
+  border-radius:15px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+}
+
+.logo-box img{
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+}
+
+.logo-text{
+  color:#102a43;
+  font-size:18px;
+  font-weight:bold;
+  padding:10px;
+}
+
+.login-body{
+  padding:28px;
+}
+
+h1{
+  text-align:center;
+  color:#102a43;
+  margin:0 0 8px;
+  font-size:28px;
+}
+
+.subtitle{
+  text-align:center;
+  color:#6b7280;
+  margin-bottom:25px;
+}
+
+.login-buttons{
+  display:grid;
+  gap:12px;
+  margin-bottom:20px;
+}
+
+.btn{
+  border:0;
+  border-radius:12px;
+  padding:14px 18px;
+  cursor:pointer;
+  font-size:16px;
+  font-weight:bold;
+  color:#fff;
+  background:#b3131b;
+}
+
+.btn.blue{
+  background:#102a43;
+}
+
+.btn.gray{
+  background:#59636e;
+}
+
+.btn:hover{
+  opacity:.92;
+}
+
+.form-box{
+  display:none;
+  border-top:1px solid #eee;
+  padding-top:20px;
+}
+
+.form-box.active{
+  display:block;
+}
+
+label{
+  display:block;
+  font-weight:bold;
+  margin:13px 0 7px;
+}
+
+input{
+  width:100%;
+  padding:14px;
+  border:1px solid #d8dee7;
+  border-radius:12px;
+  outline:none;
+  font-size:16px;
+}
+
+input:focus{
+  border-color:#245878;
+  box-shadow:0 0 0 3px rgba(36,88,120,.08);
+}
+
+.error{
+  background:#fff1f2;
+  color:#a30f1a;
+  border-radius:10px;
+  padding:10px;
+  margin-top:12px;
+  display:none;
+}
+
+.info{
+  background:#eef5f9;
+  color:#102a43;
+  border-radius:10px;
+  padding:10px;
+  margin-top:12px;
+  font-size:13px;
+}
+
+.app{
+  display:none;
+}
+
+.top{
+  background:linear-gradient(135deg,#102a43,#245878,#8f0f16);
+  color:#fff;
+  padding:15px;
+}
+
+.top-inner{
+  max-width:1200px;
+  margin:auto;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:15px;
+}
+
+.brand h2{
+  margin:0;
+  font-size:21px;
+}
+
+.brand p{
+  margin:5px 0 0;
+  opacity:.85;
+}
+
+.nav{
+  background:#fff;
+  box-shadow:0 3px 12px rgba(0,0,0,.08);
+}
+
+.nav-inner{
+  max-width:1200px;
+  margin:auto;
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  padding:10px;
+}
+
+.nav a{
+  text-decoration:none;
+  color:#102a43;
+  padding:11px 15px;
+  border-radius:10px;
+  font-weight:bold;
+}
+
+.nav a:hover{
+  background:#eef3f7;
+}
+
+.container{
+  max-width:1200px;
+  margin:25px auto;
+  padding:0 15px;
+}
+
+.hero{
+  background:linear-gradient(135deg,#102a43,#245878);
+  color:#fff;
+  padding:30px;
+  border-radius:22px;
+  margin-bottom:20px;
+}
+
+.hero h2{
+  margin:0 0 8px;
+}
+
+.cards{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:15px;
+}
+
+.card{
+  background:#fff;
+  border:1px solid #e5e9ee;
+  border-radius:18px;
+  padding:22px;
+  box-shadow:0 8px 25px rgba(16,42,67,.07);
+}
+
+.card h3{
+  margin-top:0;
+  color:#102a43;
+}
+
+.footer{
+  text-align:center;
+  color:#777;
+  padding:30px;
+}
+
+@media(max-width:700px){
+  .cards{
+    grid-template-columns:1fr 1fr;
+  }
+
+  .top-inner{
+    flex-direction:column;
+    text-align:center;
+  }
+
+  .nav-inner{
+    justify-content:center;
+  }
+}
+
+@media(max-width:450px){
+  .cards{
+    grid-template-columns:1fr;
+  }
+
+  h1{
+    font-size:23px;
+  }
 }
 </style>
 </head>
+
 <body>
 
-<div id="login" class="login-wrap">
+<!-- ================= تسجيل الدخول ================= -->
+
+<div id="loginPage" class="login-wrap">
+
   <div class="login-card">
 
-    <div class="login-top">
-      <img class="login-logo"
-           src="/static/ministry_header.jpg"
-           alt="وزارة التعليم العالي والبحث العلمي">
+    <div class="login-header">
+
+      <div class="logo-box">
+
+        <img
+          src="/static/ministry_header.jpg"
+          alt="وزارة التعليم العالي والبحث العلمي"
+          onerror="this.style.display='none';document.getElementById('logoText').style.display='block';">
+
+        <div id="logoText" class="logo-text" style="display:none">
+          الجمهورية اليمنية<br>
+          وزارة التعليم العالي والبحث العلمي
+        </div>
+
+      </div>
+
     </div>
 
     <div class="login-body">
-      <h1 class="login-title">نظام إدارة التدريب والتأهيل</h1>
 
-      <p class="login-sub">
+      <h1>نظام إدارة التدريب والتأهيل</h1>
+
+      <div class="subtitle">
         وزارة التعليم العالي والبحث العلمي
-      </p>
+      </div>
 
-      <button class="btn"
-              style="width:100%;margin-bottom:10px"
-              onclick="selectLogin('admin')">
-        👨‍💼 تسجيل دخول مدير النظام
-      </button>
+      <div class="login-buttons">
 
-      <button class="btn blue"
-              style="width:100%"
-              onclick="selectLogin('employee')">
-        👨‍💻 تسجيل دخول الموظف
-      </button>
+        <button
+          class="btn"
+          onclick="showLogin('admin')">
+          👨‍💼 تسجيل دخول مدير النظام
+        </button>
 
-      <div id="loginFields" style="margin-top:20px">
+        <button
+          class="btn blue"
+          onclick="showLogin('employee')">
+          👨‍💻 تسجيل دخول الموظف
+        </button>
 
-        <label>البريد الإلكتروني</label>
-        <input id="email" placeholder="البريد الإلكتروني">
+      </div>
+
+      <!-- دخول المدير -->
+
+      <div id="adminForm" class="form-box">
+
+        <h3>دخول مدير النظام</h3>
+
+        <label>اسم المستخدم</label>
+
+        <input
+          id="adminUsername"
+          value="admin"
+          placeholder="اسم المستخدم">
 
         <label>كلمة المرور</label>
-        <input id="password"
-               type="password"
-               placeholder="كلمة المرور">
 
-        <button class="btn"
-                style="width:100%;margin-top:12px"
-                onclick="login()">
+        <input
+          id="adminPassword"
+          type="password"
+          placeholder="كلمة المرور">
+
+        <button
+          class="btn"
+          style="width:100%;margin-top:15px"
+          onclick="adminLogin()">
           تسجيل الدخول
         </button>
 
-        <div id="err" class="error"></div>
+        <div id="adminError" class="error"></div>
 
       </div>
+
+      <!-- دخول الموظف -->
+
+      <div id="employeeForm" class="form-box">
+
+        <h3>دخول الموظف</h3>
+
+        <form action="/employee-login" method="post">
+
+          <label>اسم المستخدم / البريد الإلكتروني</label>
+
+          <input
+            name="username"
+            type="text"
+            placeholder="اسم المستخدم"
+            required>
+
+          <label>كلمة المرور / رقم الجوال</label>
+
+          <input
+            name="password"
+            type="password"
+            placeholder="كلمة المرور"
+            required>
+
+          <button
+            class="btn blue"
+            style="width:100%;margin-top:15px"
+            type="submit">
+            دخول الموظف
+          </button>
+
+        </form>
+
+        <div class="info">
+          يتم الدخول باستخدام بيانات الحساب التي أنشأها مدير النظام.
+        </div>
+
+      </div>
+
     </div>
+
   </div>
-</div>
-    <div class="login-body">
-      <h1 class="login-title">نظام إدارة التدريب والتأهيل</h1>
-      <p class="login-sub">بوابة إلكترونية لإدارة الموظفين والدورات والبرامج التدريبية</p>
-      <label>البريد الإلكتروني</label>
-      <input id="email" value="admin@training.local" placeholder="البريد الإلكتروني">
-      <label>كلمة المرور</label>
-      <input id="password" type="password" value="Admin@12345" placeholder="كلمة المرور">
-      <button class="btn" style="width:100%;margin-top:10px" onclick="login()">تسجيل الدخول</button>
-      <div id="err" class="error"></div>
-    </div>
-  </div>
+
 </div>
 
-<div id="app" class="hide">
-<header class="top">
-  <div class="top-inner">
-    <div class="brand">
-      <img class="brand-logo" src="/static/ministry_header.jpg" alt="شعار الوزارة">
-      <div class="brand-text">
+
+<!-- ================= لوحة المدير ================= -->
+
+<div id="appPage" class="app">
+
+  <header class="top">
+
+    <div class="top-inner">
+
+      <div class="brand">
+
         <h2>نظام إدارة التدريب والتأهيل</h2>
-        <div>وزارة التعليم العالي والبحث العلمي</div>
+
+        <p>وزارة التعليم العالي والبحث العلمي</p>
+
       </div>
+
+      <button
+        class="btn"
+        onclick="logout()">
+        خروج
+      </button>
+
     </div>
-    <div class="user-chip">
-      <div class="avatar">م</div>
-      <button class="btn" onclick="logout()">خروج</button>
+
+  </header>
+
+
+  <nav class="nav">
+
+    <div class="nav-inner">
+
+      <a href="/">الرئيسية</a>
+
+      <a href="/employees">👥 الموظفون</a>
+
+      <a href="/courses">📚 الدورات التدريبية</a>
+
+      <a href="/attendance">📝 الحضور والغياب</a>
+
+      <a href="/messages">📢 التعاميم والتواصل</a>
+
+      <a href="/logout">🚪 تسجيل الخروج</a>
+
     </div>
+
+  </nav>
+
+
+  <main class="container">
+
+    <section class="hero">
+
+      <h2>مرحباً بك في نظام إدارة التدريب والتأهيل</h2>
+
+      <p>
+        لوحة الإدارة الرئيسية لوزارة التعليم العالي والبحث العلمي
+      </p>
+
+    </section>
+
+
+    <div class="cards">
+
+      <div class="card">
+
+        <h3>👥 الموظفون</h3>
+
+        <p>
+          إدارة الموظفين وإنشاء حساباتهم.
+        </p>
+
+        <a class="btn"
+           style="display:block;text-align:center;text-decoration:none"
+           href="/employees">
+          فتح إدارة الموظفين
+        </a>
+
+      </div>
+
+
+      <div class="card">
+
+        <h3>📚 الدورات</h3>
+
+        <p>
+          إضافة وإدارة الدورات التدريبية.
+        </p>
+
+        <a class="btn blue"
+           style="display:block;text-align:center;text-decoration:none"
+           href="/courses">
+          فتح الدورات
+        </a>
+
+      </div>
+
+
+      <div class="card">
+
+        <h3>📝 الحضور والغياب</h3>
+
+        <p>
+          متابعة حضور الموظفين في البرامج التدريبية.
+        </p>
+
+        <a class="btn"
+           style="display:block;text-align:center;text-decoration:none"
+           href="/attendance">
+          فتح الحضور
+        </a>
+
+      </div>
+
+
+      <div class="card">
+
+        <h3>📢 التعاميم والتواصل</h3>
+
+        <p>
+          نشر وإدارة التعاميم والرسائل.
+        </p>
+
+        <a class="btn blue"
+           style="display:block;text-align:center;text-decoration:none"
+           href="/messages">
+          فتح التعاميم
+        </a>
+
+      </div>
+
+    </div>
+
+  </main>
+
+
+  <div class="footer">
+    إدارة التدريب والتأهيل — وزارة التعليم العالي والبحث العلمي
   </div>
-</header>
 
-<nav>
- <div class="nav-inner">
-  <button class="active" onclick="show('dashboard',this)">الرئيسية</button>
-  <button onclick="show('employees',this)">الموظفون</button>
-  <button onclick="show('courses',this)">الدورات التدريبية</button>
-  <button onclick="show('users',this)">المستخدمون والصلاحيات</button>
- </div>
-</nav>
-
-<main class="wrap">
-<section id="dashboard" class="page"></section>
-<section id="employees" class="page hide"></section>
-<section id="courses" class="page hide"></section>
-<section id="users" class="page hide"></section>
-<div class="footer">إدارة التدريب والتأهيل — وزارة التعليم العالي والبحث العلمي</div>
-</main>
 </div>
+
 
 <script>
-const $=id=>document.getElementById(id);
-let token=localStorage.getItem("tm_token"), me=null;
 
-async function api(url,opt={}){
-  opt.headers={...(opt.headers||{}),Authorization:"Bearer "+token,"Content-Type":"application/json"};
-  let r=await fetch("/api"+url,opt);
-  let j=await r.json();
-  if(!r.ok) throw Error(j.error||"حدث خطأ");
-  return j;
-}
-async function login(){
-  try{
-    $("err").textContent="";
-    let j=await fetch("/api/login",{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({email:$("email").value,password:$("password").value})
-    }).then(r=>r.json());
-    if(!j.token) throw Error(j.error||"بيانات الدخول غير صحيحة");
-    localStorage.setItem("tm_token",j.token);
-    token=j.token; me=j.user; start();
-  }catch(e){$("err").textContent=e.message}
-}
-function logout(){localStorage.removeItem("tm_token");location.reload()}
-async function start(){
-  try{
-    me=await api("/me");
-    $("login").classList.add("hide");
-    $("app").classList.remove("hide");
-    loadDash();
-  }catch(e){localStorage.removeItem("tm_token");location.reload()}
-}
-function show(id,b){
-  document.querySelectorAll(".page").forEach(x=>x.classList.add("hide"));
-  $(id).classList.remove("hide");
-  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
-  b.classList.add("active");
-  if(id==="dashboard")loadDash();
-  if(id==="employees")loadEmployees();
-  if(id==="courses")loadCourses();
-  if(id==="users")loadUsers();
-}
-async function loadDash(){
-  let d=await api("/dashboard");
-  $("dashboard").innerHTML=`
-  <section class="hero">
-    <h1>مرحباً ${me.name||"بكم"}</h1>
-    <p>لوحة التحكم الرئيسية لنظام إدارة التدريب والتأهيل</p>
-  </section>
-  <div class="grid">
-    <div class="card stat-card"><div class="muted">الموظفون النشطون</div><div class="stat">${d.employees}</div></div>
-    <div class="card stat-card"><div class="muted">الدورات التدريبية</div><div class="stat">${d.courses}</div></div>
-    <div class="card stat-card"><div class="muted">التسجيلات</div><div class="stat">${d.enrollments}</div></div>
-    <div class="card stat-card"><div class="muted">الشهادات</div><div class="stat">${d.certificates}</div></div>
-  </div>
-  <div class="card">
-    <div class="section-head"><h2>اختصارات الإدارة</h2></div>
-    <div class="grid">
-      <button class="btn blue" onclick="document.querySelectorAll('nav button')[1].click()">إدارة الموظفين</button>
-      <button class="btn" onclick="document.querySelectorAll('nav button')[2].click()">إدارة الدورات</button>
-      <button class="btn blue" onclick="document.querySelectorAll('nav button')[3].click()">المستخدمون</button>
-      <button class="btn gray" onclick="loadDash()">تحديث البيانات</button>
-    </div>
-  </div>`;
-}
-async function loadEmployees(){
-  let a=await api("/employees");
-  $("employees").innerHTML=`<div class="card">
-  <div class="section-head"><h2>إدارة الموظفين</h2>${me.role==="admin"?`<button class="btn" onclick="employeeForm()">+ إضافة موظف</button>`:""}</div>
-  <div style="overflow:auto"><table><thead><tr><th>الاسم</th><th>الرقم</th><th>الإدارة</th><th>المسمى</th><th>الهاتف</th><th>الحالة</th><th></th></tr></thead>
-  <tbody>${a.map(x=>`<tr><td>${x.name}</td><td>${x.employee_no||""}</td><td>${x.department||""}</td><td>${x.job_title||""}</td><td>${x.phone||""}</td><td><span class="badge">${x.status}</span></td><td>${me.role==="admin"?`<button class="btn danger" onclick="delEmployee(${x.id})">حذف</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7" class="empty">لا يوجد موظفون</td></tr>`}</tbody></table></div></div>`;
-}
-function employeeForm(){
-  let html=`<div class="card"><h3>إضافة موظف جديد</h3><div class="row">
-  <input id="en" placeholder="اسم الموظف"><input id="eno" placeholder="الرقم الوظيفي">
-  <input id="ed" placeholder="الإدارة"><input id="ej" placeholder="المسمى الوظيفي">
-  <input id="ep" placeholder="الهاتف"><input id="ee" placeholder="البريد الإلكتروني">
-  </div><button class="btn" onclick="addEmployee()">حفظ الموظف</button> <button class="btn gray" onclick="loadEmployees()">إلغاء</button></div>`;
-  $("employees").insertAdjacentHTML("afterbegin",html)
-}
-async function addEmployee(){
-  await api("/employees",{method:"POST",body:JSON.stringify({
-    name:$("en").value,employee_no:$("eno").value,department:$("ed").value,
-    job_title:$("ej").value,phone:$("ep").value,email:$("ee").value
-  })});loadEmployees()
-}
-async function delEmployee(id){
-  if(confirm("هل تريد حذف الموظف؟")){await api("/employees/"+id,{method:"DELETE"});loadEmployees()}
-}
-async function loadCourses(){
-  let a=await api("/courses");
-  $("courses").innerHTML=`<div class="card">
-  <div class="section-head"><h2>الدورات التدريبية</h2>${me.role==="admin"?`<button class="btn" onclick="courseForm()">+ إضافة دورة</button>`:""}</div>
-  <div style="overflow:auto"><table><thead><tr><th>الدورة</th><th>المدرب</th><th>من</th><th>إلى</th><th>الساعات</th><th>المكان</th><th>الحالة</th></tr></thead>
-  <tbody>${a.map(x=>`<tr><td>${x.title}</td><td>${x.trainer||""}</td><td>${x.start_date||""}</td><td>${x.end_date||""}</td><td>${x.hours}</td><td>${x.location||""}</td><td><span class="badge">${x.status}</span></td></tr>`).join("")||`<tr><td colspan="7" class="empty">لا توجد دورات</td></tr>`}</tbody></table></div></div>`;
-}
-function courseForm(){
-  let html=`<div class="card"><h3>إضافة دورة تدريبية</h3><div class="row">
-  <input id="ct" placeholder="اسم الدورة"><input id="ctr" placeholder="المدرب">
-  <input id="cs" type="date"><input id="ce" type="date">
-  <input id="ch" type="number" placeholder="عدد الساعات"><input id="cl" placeholder="المكان">
-  </div><button class="btn" onclick="addCourse()">حفظ الدورة</button></div>`;
-  $("courses").insertAdjacentHTML("afterbegin",html)
-}
-async function addCourse(){
-  await api("/courses",{method:"POST",body:JSON.stringify({
-    title:$("ct").value,trainer:$("ctr").value,start_date:$("cs").value,
-    end_date:$("ce").value,hours:$("ch").value,location:$("cl").value
-  })});loadCourses()
-}
-async function loadUsers(){
-  if(me.role!=="admin")return;
-  $("users").innerHTML=`<div class="card"><div class="section-head"><h2>المستخدمون والصلاحيات</h2><button class="btn" onclick="userForm()">+ إضافة مستخدم</button></div><p class="muted">إدارة حسابات النظام وتحديد صلاحيات المستخدمين.</p><div id="ut" style="margin-top:15px"></div></div>`;
-  let a=await api("/users");
-  $("ut").innerHTML=`<div style="overflow:auto"><table><tr><th>الاسم</th><th>البريد</th><th>الدور</th></tr>${a.map(x=>`<tr><td>${x.full_name}</td><td>${x.email}</td><td><span class="badge">${x.role}</span></td></tr>`).join("")}</table></div>`
-}
-function userForm(){
-  let h=`<div class="card"><h3>إضافة مستخدم</h3><div class="row">
-  <input id="un" placeholder="اسم المستخدم"><input id="um" placeholder="البريد الإلكتروني">
-  <input id="up" type="password" placeholder="كلمة المرور"><select id="ur"><option value="employee">موظف</option><option value="admin">مدير</option></select>
-  </div><button class="btn" onclick="addUser()">حفظ المستخدم</button></div>`;
-  $("users").insertAdjacentHTML("afterbegin",h)
-}
-async function addUser(){
-  await api("/users",{method:"POST",body:JSON.stringify({
-    full_name:$("un").value,email:$("um").value,password:$("up").value,role:$("ur").value
-  })});loadUsers()
-}let loginType="admin";
+function showLogin(type){
 
-function selectLogin(type){
-  loginType=type;
+  document.getElementById("adminForm")
+    .classList.remove("active");
 
-  $("email").value="";
-  $("password").value="";
-  $("err").textContent="";
+  document.getElementById("employeeForm")
+    .classList.remove("active");
 
   if(type==="admin"){
-    $("email").placeholder="البريد الإلكتروني لمدير النظام";
-    $("password").placeholder="كلمة مرور المدير";
+
+    document.getElementById("adminForm")
+      .classList.add("active");
+
   }else{
-    $("email").placeholder="البريد الإلكتروني للموظف";
-    $("password").placeholder="رقم جوال الموظف";
+
+    document.getElementById("employeeForm")
+      .classList.add("active");
+
   }
+
 }
-if(token)start();
+
+
+async function adminLogin(){
+
+  const username =
+    document.getElementById("adminUsername").value.trim();
+
+  const password =
+    document.getElementById("adminPassword").value;
+
+  const error =
+    document.getElementById("adminError");
+
+  error.style.display="none";
+  error.textContent="";
+
+  if(!username || !password){
+
+    error.textContent="يرجى إدخال اسم المستخدم وكلمة المرور";
+    error.style.display="block";
+    return;
+
+  }
+
+  try{
+
+    const response = await fetch("/api/login",{
+
+      method:"POST",
+
+      headers:{
+        "Content-Type":"application/json"
+      },
+
+      body:JSON.stringify({
+
+        username:username,
+        password:password
+
+      })
+
+    });
+
+    const data = await response.json();
+
+    if(data.success){
+
+      document.getElementById("loginPage")
+        .style.display="none";
+
+      document.getElementById("appPage")
+        .style.display="block";
+
+      return;
+
+    }
+
+    error.textContent =
+      data.message || "بيانات الدخول غير صحيحة";
+
+    error.style.display="block";
+
+  }catch(e){
+
+    error.textContent =
+      "تعذر الاتصال بالنظام. تأكد من اكتمال تشغيل التطبيق.";
+
+    error.style.display="block";
+
+  }
+
+}
+
+
+function logout(){
+
+  window.location.href="/logout";
+
+}
+
 </script>
+
 </body>
 </html>
