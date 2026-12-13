@@ -80,18 +80,58 @@ def init_db():
         );
         """)
     c.commit(); cur.close(); c.close()
-
 def seed_admin():
-    # Default admin can be changed after first login.
-    if q("SELECT id FROM employees WHERE username=?", ("admin",), one=True):
+    admin_email = "mohmedfaisal735746109@gmail.com"
+
+    old_admin = q(
+        "SELECT id FROM employees WHERE username=?",
+        ("admin",),
+        one=True
+    )
+
+    if old_admin:
+        q(
+            "UPDATE employees SET username=? WHERE id=?",
+            (admin_email, old_admin["id"]),
+            commit=True
+        )
         return
-    ph = generate_password_hash(os.environ.get("ADMIN_PASSWORD", "1234"))
+
+    if q(
+        "SELECT id FROM employees WHERE username=?",
+        (admin_email,),
+        one=True
+    ):
+        return
+
+    ph = generate_password_hash(
+        os.environ.get("ADMIN_PASSWORD", "1234")
+    )
+
     c, pg = conn()
     cur = c.cursor()
-    sql = "INSERT INTO employees(name,job,username,password_hash) VALUES(?,?,?,?)"
-    if pg: sql = sql.replace("?", "%s")
-    cur.execute(sql, ("مدير النظام", "مدير إدارة التدريب والتأهيل", "admin", ph))
-    c.commit(); cur.close(); c.close()
+
+    sql = """
+    INSERT INTO employees(name,job,username,password_hash)
+    VALUES(?,?,?,?)
+    """
+
+    if pg:
+        sql = sql.replace("?", "%s")
+
+    cur.execute(
+        sql,
+        (
+            "مدير النظام",
+            "مدير إدارة التدريب والتأهيل",
+            admin_email,
+            ph
+        )
+    )
+
+    c.commit()
+    cur.close()
+    c.close()
 
 init_db()
 seed_admin()
