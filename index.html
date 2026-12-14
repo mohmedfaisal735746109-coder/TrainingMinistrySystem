@@ -112,6 +112,10 @@ h1{
   background:#59636e;
 }
 
+.btn.green{
+  background:#16734a;
+}
+
 .btn:hover{
   opacity:.92;
 }
@@ -193,6 +197,26 @@ input:focus{
   opacity:.85;
 }
 
+.manager{
+  margin-top:10px;
+  padding:9px 13px;
+  border-radius:10px;
+  background:rgba(255,255,255,.13);
+  display:inline-block;
+}
+
+.manager strong{
+  display:block;
+  font-size:15px;
+}
+
+.manager span{
+  display:block;
+  font-size:12px;
+  margin-top:3px;
+  opacity:.9;
+}
+
 .nav{
   background:#fff;
   box-shadow:0 3px 12px rgba(0,0,0,.08);
@@ -239,7 +263,7 @@ input:focus{
 
 .cards{
   display:grid;
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(3,1fr);
   gap:15px;
 }
 
@@ -256,6 +280,25 @@ input:focus{
   color:#102a43;
 }
 
+.survey-card{
+  border-right:5px solid #16734a;
+}
+
+.manager-card{
+  background:linear-gradient(135deg,#fff,#f3f7fa);
+}
+
+.manager-name{
+  font-size:20px;
+  font-weight:bold;
+  color:#102a43;
+  margin-bottom:6px;
+}
+
+.manager-job{
+  color:#59636e;
+}
+
 .footer{
   text-align:center;
   color:#777;
@@ -263,6 +306,7 @@ input:focus{
 }
 
 @media(max-width:700px){
+
   .cards{
     grid-template-columns:1fr 1fr;
   }
@@ -278,6 +322,7 @@ input:focus{
 }
 
 @media(max-width:450px){
+
   .cards{
     grid-template-columns:1fr;
   }
@@ -386,7 +431,7 @@ input:focus{
             placeholder="اسم المستخدم"
             required>
 
-          <label>كلمة المرور / رقم الجوال</label>
+          <label>كلمة المرور</label>
 
           <input
             name="password"
@@ -430,6 +475,18 @@ input:focus{
 
         <p>وزارة التعليم العالي والبحث العلمي</p>
 
+        <div class="manager">
+
+          <strong>
+            مدير النظام: محمد فيصل محمد أحمد
+          </strong>
+
+          <span>
+            مدير إدارة التدريب والتأهيل
+          </span>
+
+        </div>
+
       </div>
 
       <button
@@ -447,7 +504,7 @@ input:focus{
 
     <div class="nav-inner">
 
-      <a href="/">الرئيسية</a>
+      <a href="/">🏠 الرئيسية</a>
 
       <a href="/employees">👥 الموظفون</a>
 
@@ -456,6 +513,10 @@ input:focus{
       <a href="/attendance">📝 الحضور والغياب</a>
 
       <a href="/messages">📢 التعاميم والتواصل</a>
+
+      <a href="/training-needs/admin">
+        📋 استبانة الاحتياج التدريبي
+      </a>
 
       <a href="/logout">🚪 تسجيل الخروج</a>
 
@@ -468,16 +529,24 @@ input:focus{
 
     <section class="hero">
 
-      <h2>مرحباً بك في نظام إدارة التدريب والتأهيل</h2>
+      <h2>
+        مرحباً بك في نظام إدارة التدريب والتأهيل
+      </h2>
 
       <p>
         لوحة الإدارة الرئيسية لوزارة التعليم العالي والبحث العلمي
+      </p>
+
+      <p>
+        مدير النظام: محمد فيصل محمد أحمد
       </p>
 
     </section>
 
 
     <div class="cards">
+
+      <!-- الموظفون -->
 
       <div class="card">
 
@@ -487,31 +556,37 @@ input:focus{
           إدارة الموظفين وإنشاء حساباتهم.
         </p>
 
-        <a class="btn"
-           style="display:block;text-align:center;text-decoration:none"
-           href="/employees">
+        <a
+          class="btn"
+          style="display:block;text-align:center;text-decoration:none"
+          href="/employees">
           فتح إدارة الموظفين
         </a>
 
       </div>
 
 
+      <!-- الدورات -->
+
       <div class="card">
 
-        <h3>📚 الدورات</h3>
+        <h3>📚 الدورات التدريبية</h3>
 
         <p>
           إضافة وإدارة الدورات التدريبية.
         </p>
 
-        <a class="btn blue"
-           style="display:block;text-align:center;text-decoration:none"
-           href="/courses">
+        <a
+          class="btn blue"
+          style="display:block;text-align:center;text-decoration:none"
+          href="/courses">
           فتح الدورات
         </a>
 
       </div>
 
+
+      <!-- الحضور -->
 
       <div class="card">
 
@@ -521,14 +596,17 @@ input:focus{
           متابعة حضور الموظفين في البرامج التدريبية.
         </p>
 
-        <a class="btn"
-           style="display:block;text-align:center;text-decoration:none"
-           href="/attendance">
+        <a
+          class="btn"
+          style="display:block;text-align:center;text-decoration:none"
+          href="/attendance">
           فتح الحضور
         </a>
 
       </div>
 
+
+      <!-- التعاميم -->
 
       <div class="card">
 
@@ -538,11 +616,54 @@ input:focus{
           نشر وإدارة التعاميم والرسائل.
         </p>
 
-        <a class="btn blue"
-           style="display:block;text-align:center;text-decoration:none"
-           href="/messages">
+        <a
+          class="btn blue"
+          style="display:block;text-align:center;text-decoration:none"
+          href="/messages">
           فتح التعاميم
         </a>
+
+      </div>
+
+
+      <!-- الاستبانة -->
+
+      <div class="card survey-card">
+
+        <h3>📋 استبانة الاحتياج التدريبي</h3>
+
+        <p>
+          الاطلاع على احتياجات الموظفين التدريبية
+          ومراجعة طلبات الدورات وتحديث حالتها.
+        </p>
+
+        <a
+          class="btn green"
+          style="display:block;text-align:center;text-decoration:none"
+          href="/training-needs/admin">
+          إدارة الاستبانة
+        </a>
+
+      </div>
+
+
+      <!-- مدير النظام -->
+
+      <div class="card manager-card">
+
+        <h3>👨‍💼 مدير النظام</h3>
+
+        <div class="manager-name">
+          محمد فيصل محمد أحمد
+        </div>
+
+        <div class="manager-job">
+          مدير إدارة التدريب والتأهيل
+        </div>
+
+        <p>
+          مسؤول إدارة النظام ومتابعة التدريب والتأهيل.
+        </p>
 
       </div>
 
@@ -663,17 +784,35 @@ function logout(){
 
 </script>
 
-</body><script>
+
+<script>
+
 if ("serviceWorker" in navigator) {
+
   window.addEventListener("load", function () {
+
     navigator.serviceWorker.register("/sw.js")
+
       .then(function () {
+
         console.log("Service Worker registered");
+
       })
+
       .catch(function (error) {
-        console.log("Service Worker error:", error);
+
+        console.log(
+          "Service Worker error:",
+          error
+        );
+
       });
+
   });
+
 }
+
 </script>
+
+</body>
 </html>
