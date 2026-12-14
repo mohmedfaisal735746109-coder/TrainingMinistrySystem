@@ -172,10 +172,8 @@ def page(title, body):
 
 def admin_required(fn):
     @wraps(fn)
-    def wrap(*a, **kw):
-        if session.get("role") != "admin":
-            @app.route("/logout") 
-            return redirect(url_for("login"))
+    def wrap(*a, **kw): if session.get("role") != "admin":
+            route("/logout")return redirect(url_for("login"))
         return fn(*a, **kw)
     return wrap
 
