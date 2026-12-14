@@ -60,6 +60,17 @@ ADMIN_PASSWORD = os.environ.get(
 
 
 # ============================================================
+# بيانات مدير النظام الظاهرة في الواجهة
+# ============================================================
+
+MANAGER_NAME = "محمد فيصل محمد أحمد"
+
+MANAGER_JOB = "مدير إدارة التدريب والتأهيل"
+
+MINISTRY_NAME = "وزارة التعليم العالي والبحث العلمي"
+
+
+# ============================================================
 # الاتصال بقاعدة البيانات
 # ============================================================
 
@@ -293,7 +304,7 @@ def seed_admin():
                     ADMIN_EMAIL,
                     password_hash,
                     "مدير النظام",
-                    "مدير إدارة التدريب والتأهيل",
+                    MANAGER_JOB,
                     old_admin["id"]
                 ),
                 commit=True
@@ -325,7 +336,7 @@ def seed_admin():
             (
                 password_hash,
                 "مدير النظام",
-                "مدير إدارة التدريب والتأهيل",
+                MANAGER_JOB,
                 existing_admin["id"]
             ),
             commit=True
@@ -350,7 +361,7 @@ def seed_admin():
         """,
         (
             "مدير النظام",
-            "مدير إدارة التدريب والتأهيل",
+            MANAGER_JOB,
             ADMIN_EMAIL,
             password_hash
         ),
@@ -392,6 +403,32 @@ header{
 
 header h1{
     margin:0 0 8px 0;
+}
+
+.ministry-name{
+    font-size:16px;
+    margin-top:4px;
+}
+
+.manager-box{
+    margin:14px auto 0;
+    padding:10px 18px;
+    background:rgba(255,255,255,.12);
+    border-radius:9px;
+    display:block;
+    width:fit-content;
+    max-width:100%;
+}
+
+.manager-box strong{
+    display:block;
+    font-size:16px;
+}
+
+.manager-box span{
+    display:block;
+    font-size:13px;
+    margin-top:4px;
 }
 
 nav{
@@ -512,27 +549,10 @@ th{
     font-size:13px;
 }
 
-/* ============================================================
-   اسم مدير النظام
-   ============================================================ */
-
-.manager-box{
-    margin-top:14px;
-    padding:10px 15px;
-    background:rgba(255,255,255,.12);
-    border-radius:9px;
-    display:inline-block;
-}
-
-.manager-box strong{
-    display:block;
-    font-size:16px;
-}
-
-.manager-box span{
-    display:block;
-    font-size:13px;
-    margin-top:4px;
+.login-title{
+    text-align:center;
+    color:#123b5d;
+    margin-bottom:20px;
 }
 
 @media(max-width:650px){
@@ -551,6 +571,10 @@ th{
 
     main{
         padding:0 10px;
+    }
+
+    .manager-box{
+        width:100%;
     }
 }
 """
@@ -591,25 +615,27 @@ def page(title, body):
             نظام إدارة التدريب والتأهيل
         </h1>
 
-        <div>
-            وزارة التعليم العالي والبحث العلمي
+        <div class="ministry-name">
+            {{ ministry_name }}
         </div>
 
-        {% if session.get('role') == 'employee' %}
+        <!-- ==================================================
+             اسم مدير النظام يظهر أسفل اسم الوزارة
+             في جميع الواجهات التي تستخدم الصفحة العامة
+             بما فيها تسجيل دخول الإدارة والموظفين
+             ================================================== -->
 
         <div class="manager-box">
 
             <strong>
-                مدير النظام: محمد فيصل محمد أحمد
+                مدير النظام: {{ manager_name }}
             </strong>
 
             <span>
-                مدير إدارة التدريب والتأهيل
+                {{ manager_job }}
             </span>
 
         </div>
-
-        {% endif %}
 
     </header>
 
@@ -691,7 +717,10 @@ def page(title, body):
         title=title,
         body=body,
         alerts=alerts,
-        css=CSS
+        css=CSS,
+        ministry_name=MINISTRY_NAME,
+        manager_name=MANAGER_NAME,
+        manager_job=MANAGER_JOB
     )
 
 
@@ -799,6 +828,10 @@ def login():
 
     body = """
     <div class="form login-box">
+
+        <h3 class="login-title">
+            تسجيل دخول مدير النظام
+        </h3>
 
         <form method="post">
 
@@ -959,6 +992,10 @@ def employee_login():
 
     body = """
     <div class="form login-box">
+
+        <h3 class="login-title">
+            تسجيل دخول الموظفين
+        </h3>
 
         <form method="post">
 
