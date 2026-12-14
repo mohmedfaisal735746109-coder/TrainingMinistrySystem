@@ -2,6 +2,7 @@
   "name": "نظام إدارة التدريب والتأهيل",
   "short_name": "التدريب والتأهيل",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f5f7fa",
   "theme_color": "#102a43",
@@ -9,9 +10,16 @@
   "lang": "ar",
   "icons": [
     {
-      "src": "/static/ministry_header.jpg",
+      "src": "/ministry-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/ministry-logo.jpg",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     }
   ]
 }
