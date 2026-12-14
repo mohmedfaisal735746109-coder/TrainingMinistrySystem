@@ -128,8 +128,12 @@ def q(sql, params=(), one=False, commit=False):
             params
         )
 
-        if one:
+        if cursor.description is None:
+            result = None
+
+        elif one:
             result = cursor.fetchone()
+
         else:
             result = cursor.fetchall()
 
@@ -150,12 +154,6 @@ def q(sql, params=(), one=False, commit=False):
             cursor.close()
 
         connection.close()
-
-
-# ============================================================
-# إنشاء الجداول
-# ============================================================
-
 def init_db():
 
     connection, is_postgres = conn()
