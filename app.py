@@ -1,5 +1,4 @@
 import os
-import sqlite3
 from datetime import datetime
 from functools import wraps
 
@@ -19,8 +18,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 
 # ============================================================
-# محاولة تشغيل PostgreSQL إذا كان DATABASE_URL موجوداً
-# وإذا لم يكن موجوداً يتم استخدام SQLite
+# PostgreSQL
 # ============================================================
 
 try:
@@ -66,25 +64,31 @@ ADMIN_PASSWORD = os.environ.get(
 # ============================================================
 
 def conn():
-    """
-    إذا كان DATABASE_URL موجوداً و psycopg2 مثبتاً:
-    يستخدم PostgreSQL.
 
-    وإلا:
-    يستخدم SQLite.
-    """
+    if not DB_URL:
+        raise RuntimeError(
+            "DATABASE_URL غير موجود. يجب ربط التطبيق بقاعدة PostgreSQL في Render."
+        )
 
-    if DB_URL and psycopg2:
-        connection = psycopg2.connect(DB_URL)
-        return connection, True
+    if psycopg2 is None:
+        raise RuntimeError(
+            "psycopg2-binary غير مثبت. أضفه إلى requirements.txt"
+        )
 
-    connection = sqlite3.connect(
-        os.path.join(BASE_DIR, "training.db")
+    database_url = DB_URL
+
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace(
+            "postgres://",
+            "postgresql://",
+            1
+        )
+
+    connection = psycopg2.connect(
+        database_url
     )
 
-    connection.row_factory = sqlite3.Row
-
-    return connection, False
+    return connection, True
 
 
 # ============================================================
@@ -92,33 +96,26 @@ def conn():
 # ============================================================
 
 def q(sql, params=(), one=False, commit=False):
-    """
-    تنفيذ استعلام على PostgreSQL أو SQLite.
-
-    one=True:
-        يعيد صفاً واحداً.
-
-    one=False:
-        يعيد جميع الصفوف.
-
-    commit=True:
-        يحفظ التغييرات.
-    """
 
     connection, is_postgres = conn()
 
+    cursor = None
+
     try:
-        if is_postgres:
-            cursor = connection.cursor(
-                cursor_factory=RealDictCursor
-            )
 
-            sql = sql.replace("?", "%s")
+        cursor = connection.cursor(
+            cursor_factory=RealDictCursor
+        )
 
-        else:
-            cursor = connection.cursor()
+        sql = sql.replace(
+            "?",
+            "%s"
+        )
 
-        cursor.execute(sql, params)
+        cursor.execute(
+            sql,
+            params
+        )
 
         if one:
             result = cursor.fetchone()
@@ -131,14 +128,15 @@ def q(sql, params=(), one=False, commit=False):
         return result
 
     except Exception:
+
         connection.rollback()
+
         raise
 
     finally:
-        try:
+
+        if cursor:
             cursor.close()
-        except Exception:
-            pass
 
         connection.close()
 
@@ -151,145 +149,94 @@ def init_db():
 
     connection, is_postgres = conn()
 
+    cursor = None
+
     try:
 
         cursor = connection.cursor()
 
-        if is_postgres:
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS employees(
-                    id SERIAL PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    department TEXT,
-                    job TEXT,
-                    phone TEXT,
-                    username TEXT UNIQUE,
-                    password_hash TEXT
-                )
-                """
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS employees(
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                department TEXT,
+                job TEXT,
+                phone TEXT,
+                username TEXT UNIQUE,
+                password_hash TEXT
             )
+            """
+        )
 
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS courses(
-                    id SERIAL PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    trainer TEXT,
-                    start_date TEXT,
-                    end_date TEXT,
-                    place TEXT,
-                    seats INTEGER DEFAULT 0
-                )
-                """
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS courses(
+                id SERIAL PRIMARY KEY,
+                title TEXT NOT NULL,
+                trainer TEXT,
+                start_date TEXT,
+                end_date TEXT,
+                place TEXT,
+                seats INTEGER DEFAULT 0
             )
+            """
+        )
 
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS messages(
-                    id SERIAL PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    body TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )
-                """
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS messages(
+                id SERIAL PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
+            """
+        )
 
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS attendance(
-                    id SERIAL PRIMARY KEY,
-                    employee_id INTEGER NOT NULL,
-                    course_id INTEGER NOT NULL,
-                    status TEXT NOT NULL,
-                    date TEXT NOT NULL
-                )
-                """
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS attendance(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                course_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                date TEXT NOT NULL
             )
+            """
+        )
 
-            # ====================================================
-            # جدول استبانة الاحتياج التدريبي - جديد
-            # ====================================================
+        # ====================================================
+        # جدول استبانة الاحتياج التدريبي
+        # ====================================================
 
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS training_needs(
-                    id SERIAL PRIMARY KEY,
-                    employee_id INTEGER NOT NULL,
-                    course_name TEXT NOT NULL,
-                    priority TEXT,
-                    reason TEXT,
-                    notes TEXT,
-                    status TEXT DEFAULT 'جديد',
-                    created_at TEXT NOT NULL
-                )
-                """
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS training_needs(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                course_name TEXT NOT NULL,
+                priority TEXT,
+                reason TEXT,
+                notes TEXT,
+                status TEXT DEFAULT 'جديد',
+                created_at TEXT NOT NULL
             )
-
-        else:
-
-            cursor.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS employees(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT NOT NULL,
-                    department TEXT,
-                    job TEXT,
-                    phone TEXT,
-                    username TEXT UNIQUE,
-                    password_hash TEXT
-                );
-
-                CREATE TABLE IF NOT EXISTS courses(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    trainer TEXT,
-                    start_date TEXT,
-                    end_date TEXT,
-                    place TEXT,
-                    seats INTEGER DEFAULT 0
-                );
-
-                CREATE TABLE IF NOT EXISTS messages(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    body TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS attendance(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    employee_id INTEGER NOT NULL,
-                    course_id INTEGER NOT NULL,
-                    status TEXT NOT NULL,
-                    date TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS training_needs(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    employee_id INTEGER NOT NULL,
-                    course_name TEXT NOT NULL,
-                    priority TEXT,
-                    reason TEXT,
-                    notes TEXT,
-                    status TEXT DEFAULT 'جديد',
-                    created_at TEXT NOT NULL
-                );
-                """
-            )
+            """
+        )
 
         connection.commit()
 
     except Exception:
+
         connection.rollback()
+
         raise
 
     finally:
-        try:
+
+        if cursor:
             cursor.close()
-        except Exception:
-            pass
 
         connection.close()
 
@@ -306,14 +253,17 @@ def seed_admin():
 
     # البحث عن الحساب القديم admin
     old_admin = q(
-        "SELECT id FROM employees WHERE username=?",
+        """
+        SELECT id
+        FROM employees
+        WHERE username=?
+        """,
         ("admin",),
         one=True
     )
 
     if old_admin:
 
-        # التأكد أولاً أن البريد غير مستخدم من سجل آخر
         existing_email = q(
             """
             SELECT id
@@ -352,7 +302,6 @@ def seed_admin():
         return
 
     # إذا كان حساب المدير موجوداً بالفعل
-    # يتم تحديث كلمة المرور والبيانات
     existing_admin = q(
         """
         SELECT id
@@ -384,53 +333,29 @@ def seed_admin():
 
         return
 
-    connection, is_postgres = conn()
-
-    try:
-
-        cursor = connection.cursor()
-
-        sql = """
-            INSERT INTO employees(
-                name,
-                job,
-                username,
-                password_hash
-            )
-            VALUES(
-                ?,
-                ?,
-                ?,
-                ?
-            )
+    q(
         """
-
-        if is_postgres:
-            sql = sql.replace("?", "%s")
-
-        cursor.execute(
-            sql,
-            (
-                "مدير النظام",
-                "مدير إدارة التدريب والتأهيل",
-                ADMIN_EMAIL,
-                password_hash
-            )
+        INSERT INTO employees(
+            name,
+            job,
+            username,
+            password_hash
         )
-
-        connection.commit()
-
-    except Exception:
-        connection.rollback()
-        raise
-
-    finally:
-        try:
-            cursor.close()
-        except Exception:
-            pass
-
-        connection.close()
+        VALUES(
+            ?,
+            ?,
+            ?,
+            ?
+        )
+        """,
+        (
+            "مدير النظام",
+            "مدير إدارة التدريب والتأهيل",
+            ADMIN_EMAIL,
+            password_hash
+        ),
+        commit=True
+    )
 
 
 # ============================================================
@@ -588,7 +513,7 @@ th{
 }
 
 /* ============================================================
-   اسم مدير النظام - إضافة جديدة
+   اسم مدير النظام
    ============================================================ */
 
 .manager-box{
@@ -647,11 +572,8 @@ def page(title, body):
     for item in flashed_messages:
 
         if isinstance(item, (list, tuple)):
-
             message = item[-1]
-
         else:
-
             message = item
 
         alerts += (
@@ -664,39 +586,88 @@ def page(title, body):
     </style>
 
     <header>
-        <h1>نظام إدارة التدريب والتأهيل</h1>
-        <div>وزارة التعليم العالي والبحث العلمي</div>
+
+        <h1>
+            نظام إدارة التدريب والتأهيل
+        </h1>
+
+        <div>
+            وزارة التعليم العالي والبحث العلمي
+        </div>
 
         {% if session.get('role') == 'employee' %}
+
         <div class="manager-box">
-            <strong>مدير النظام: محمد فيصل محمد أحمد</strong>
-            <span>مدير إدارة التدريب والتأهيل</span>
+
+            <strong>
+                مدير النظام: محمد فيصل محمد أحمد
+            </strong>
+
+            <span>
+                مدير إدارة التدريب والتأهيل
+            </span>
+
         </div>
+
         {% endif %}
+
     </header>
 
     <nav>
 
         {% if session.get('role') == 'admin' %}
 
-            <a href="/">الرئيسية</a>
-            <a href="/employees">الموظفون</a>
-            <a href="/courses">الدورات</a>
-            <a href="/attendance">الحضور</a>
-            <a href="/messages">التعاميم</a>
-            <a href="/training-needs/admin">استبانة الاحتياج التدريبي</a>
-            <a href="/logout">خروج</a>
+            <a href="/">
+                الرئيسية
+            </a>
+
+            <a href="/employees">
+                الموظفون
+            </a>
+
+            <a href="/courses">
+                الدورات
+            </a>
+
+            <a href="/attendance">
+                الحضور
+            </a>
+
+            <a href="/messages">
+                التعاميم
+            </a>
+
+            <a href="/training-needs/admin">
+                استبانة الاحتياج التدريبي
+            </a>
+
+            <a href="/logout">
+                خروج
+            </a>
 
         {% elif session.get('role') == 'employee' %}
 
-            <a href="/employee">بوابتي</a>
-            <a href="/training-needs">استبانة الاحتياج التدريبي</a>
-            <a href="/logout">خروج</a>
+            <a href="/employee">
+                بوابتي
+            </a>
+
+            <a href="/training-needs">
+                استبانة الاحتياج التدريبي
+            </a>
+
+            <a href="/logout">
+                خروج
+            </a>
 
         {% else %}
 
-            <a href="/login">دخول الإدارة</a>
-            <a href="/employee-login">دخول الموظفين</a>
+            <a href="/login">
+                دخول الإدارة
+            </a>
+
+            <a href="/employee-login">
+                دخول الموظفين
+            </a>
 
         {% endif %}
 
@@ -704,7 +675,9 @@ def page(title, body):
 
     <main>
 
-        <h2>{{ title }}</h2>
+        <h2>
+            {{ title }}
+        </h2>
 
         {{ alerts|safe }}
 
@@ -732,6 +705,7 @@ def admin_required(fn):
     def wrap(*args, **kwargs):
 
         if session.get("role") != "admin":
+
             return redirect(
                 url_for("login")
             )
@@ -751,6 +725,7 @@ def emp_required(fn):
     def wrap(*args, **kwargs):
 
         if session.get("role") != "employee":
+
             return redirect(
                 url_for("employee_login")
             )
@@ -771,6 +746,7 @@ def emp_required(fn):
 def login():
 
     if session.get("role") == "admin":
+
         return redirect(
             url_for("home")
         )
@@ -810,6 +786,7 @@ def login():
             session.clear()
 
             session["role"] = "admin"
+
             session["employee_id"] = row["id"]
 
             return redirect(
@@ -905,6 +882,7 @@ def api_login():
         session.clear()
 
         session["role"] = "admin"
+
         session["employee_id"] = row["id"]
 
         return jsonify(
@@ -968,6 +946,7 @@ def employee_login():
             session.clear()
 
             session["role"] = "employee"
+
             session["employee_id"] = row["id"]
 
             return redirect(
@@ -1070,10 +1049,15 @@ def home():
             "نظام إدارة التدريب والتأهيل",
             """
             <div class="card">
-                <h3>مرحباً بكم</h3>
+
+                <h3>
+                    مرحباً بكم
+                </h3>
+
                 <p>
                     ملف index.html غير موجود حالياً.
                 </p>
+
             </div>
             """
         )
@@ -1105,16 +1089,6 @@ def employees():
             ""
         ).strip()
 
-        username = request.form.get(
-            "username",
-            ""
-        ).strip()
-
-        password = request.form.get(
-            "password",
-            ""
-        )
-
         department = request.form.get(
             "department",
             ""
@@ -1130,83 +1104,29 @@ def employees():
             ""
         ).strip()
 
-        if not name:
-            flash(
-                "يرجى إدخال اسم الموظف"
-            )
+        username = request.form.get(
+            "username",
+            ""
+        ).strip()
 
-        elif not username:
-            flash(
-                "يرجى إدخال اسم المستخدم"
-            )
-
-        elif not password:
-            flash(
-                "يرجى إدخال كلمة المرور"
-            )
-
-        else:
-
-            try:
-
-                q(
-                    """
-                    INSERT INTO employees(
-                        name,
-                        department,
-                        job,
-                        phone,
-                        username,
-                        password_hash
-                    )
-                    VALUES(
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?
-                    )
-                    """,
-                    (
-                        name,
-                        department,
-                        job,
-                        phone,
-                        username,
-                        generate_password_hash(
-                            password
-                        )
-                    ),
-                    commit=True
-                )
-
-                flash(
-                    "تمت إضافة الموظف وحسابه بنجاح"
-                )
-
-            except Exception:
-
-                flash(
-                    "تعذر الإضافة. تأكد أن اسم المستخدم غير مكرر."
-        @app.route("/employees", methods=["GET", "POST"])
-@admin_required
-def employees():
-
-    if request.method == "POST":
-
-        name = request.form.get("name", "").strip()
-        department = request.form.get("department", "").strip()
-        job = request.form.get("job", "").strip()
-        phone = request.form.get("phone", "").strip()
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "").strip()
+        password = request.form.get(
+            "password",
+            ""
+        ).strip()
 
         if not name or not username or not password:
-            flash("يرجى تعبئة البيانات المطلوبة.")
-            return redirect(url_for("employees"))
 
-        password_hash = generate_password_hash(password)
+            flash(
+                "يرجى تعبئة البيانات المطلوبة."
+            )
+
+            return redirect(
+                url_for("employees")
+            )
+
+        password_hash = generate_password_hash(
+            password
+        )
 
         try:
 
@@ -1221,7 +1141,15 @@ def employees():
                     username,
                     password_hash
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES
+                (
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?
+                )
                 """,
                 (
                     name,
@@ -1234,7 +1162,9 @@ def employees():
                 commit=True
             )
 
-            flash("تمت إضافة الموظف وإنشاء الحساب بنجاح.")
+            flash(
+                "تمت إضافة الموظف وإنشاء الحساب بنجاح."
+            )
 
         except Exception:
 
@@ -1242,7 +1172,9 @@ def employees():
                 "تعذر إضافة الموظف. قد يكون البريد الإلكتروني / اسم المستخدم مستخدماً من قبل."
             )
 
-        return redirect(url_for("employees"))
+        return redirect(
+            url_for("employees")
+        )
 
     rows = q(
         """
@@ -1311,10 +1243,23 @@ def employees():
     <table>
 
         <tr>
-            <th>الاسم</th>
-            <th>الإدارة</th>
-            <th>المسمى</th>
-            <th>اسم المستخدم</th>
+
+            <th>
+                الاسم
+            </th>
+
+            <th>
+                الإدارة
+            </th>
+
+            <th>
+                المسمى
+            </th>
+
+            <th>
+                اسم المستخدم
+            </th>
+
         </tr>
     """
 
@@ -1324,10 +1269,23 @@ def employees():
 
             table += f"""
             <tr>
-                <td>{row["name"]}</td>
-                <td>{row["department"] or ""}</td>
-                <td>{row["job"] or ""}</td>
-                <td>{row["username"] or ""}</td>
+
+                <td>
+                    {row["name"]}
+                </td>
+
+                <td>
+                    {row["department"] or ""}
+                </td>
+
+                <td>
+                    {row["job"] or ""}
+                </td>
+
+                <td>
+                    {row["username"] or ""}
+                </td>
+
             </tr>
             """
 
@@ -1335,18 +1293,15 @@ def employees():
 
         table += """
         <tr>
+
             <td colspan="4">
                 لا يوجد موظفون مسجلون حالياً.
             </td>
+
         </tr>
         """
 
     table += "</table>"
-
-    return page(
-        "الموظفون",
-        form + table
-    )
 
     return page(
         "الموظفون",
@@ -1399,9 +1354,11 @@ def courses():
 
         try:
 
-            seats = int(
-                seats_value
-            ) if seats_value else 0
+            seats = (
+                int(seats_value)
+                if seats_value
+                else 0
+            )
 
         except ValueError:
 
@@ -1523,12 +1480,31 @@ def courses():
 
             table += f"""
             <tr>
-                <td>{row["title"]}</td>
-                <td>{row["trainer"] or ""}</td>
-                <td>{row["start_date"] or ""}</td>
-                <td>{row["end_date"] or ""}</td>
-                <td>{row["place"] or ""}</td>
-                <td>{row["seats"] or 0}</td>
+
+                <td>
+                    {row["title"]}
+                </td>
+
+                <td>
+                    {row["trainer"] or ""}
+                </td>
+
+                <td>
+                    {row["start_date"] or ""}
+                </td>
+
+                <td>
+                    {row["end_date"] or ""}
+                </td>
+
+                <td>
+                    {row["place"] or ""}
+                </td>
+
+                <td>
+                    {row["seats"] or 0}
+                </td>
+
             </tr>
             """
 
@@ -1536,9 +1512,11 @@ def courses():
 
         table += """
         <tr>
+
             <td colspan="6">
                 لا توجد دورات مسجلة حالياً.
             </td>
+
         </tr>
         """
 
@@ -1742,10 +1720,23 @@ def attendance():
 
             table += f"""
             <tr>
-                <td>{row["employee"]}</td>
-                <td>{row["course"]}</td>
-                <td>{row["status"]}</td>
-                <td>{row["date"]}</td>
+
+                <td>
+                    {row["employee"]}
+                </td>
+
+                <td>
+                    {row["course"]}
+                </td>
+
+                <td>
+                    {row["status"]}
+                </td>
+
+                <td>
+                    {row["date"]}
+                </td>
+
             </tr>
             """
 
@@ -1753,9 +1744,11 @@ def attendance():
 
         table += """
         <tr>
+
             <td colspan="4">
                 لا توجد سجلات حضور حالياً.
             </td>
+
         </tr>
         """
 
@@ -1935,10 +1928,6 @@ def training_needs():
 
         saved_count = 0
 
-        # ----------------------------------------------------
-        # استقبال عدة دورات تدريبية في نفس الاستبانة
-        # ----------------------------------------------------
-
         course_names = request.form.getlist(
             "course_name"
         )
@@ -1955,7 +1944,9 @@ def training_needs():
             "notes"
         )
 
-        for index, course_name in enumerate(course_names):
+        for index, course_name in enumerate(
+            course_names
+        ):
 
             course_name = course_name.strip()
 
@@ -2030,10 +2021,6 @@ def training_needs():
             url_for("training_needs")
         )
 
-    # --------------------------------------------------------
-    # عرض الاستبانات السابقة للموظف
-    # --------------------------------------------------------
-
     rows = q(
         """
         SELECT *
@@ -2105,7 +2092,6 @@ def training_needs():
 
         </div>
 
-
         <div class="form">
 
             <h3>
@@ -2150,7 +2136,6 @@ def training_needs():
             ></textarea>
 
         </div>
-
 
         <div class="form">
 
@@ -2197,7 +2182,6 @@ def training_needs():
 
         </div>
 
-
         <div class="form">
 
             <h3>
@@ -2242,7 +2226,6 @@ def training_needs():
             ></textarea>
 
         </div>
-
 
         <div class="form">
 
@@ -2289,17 +2272,12 @@ def training_needs():
 
         </div>
 
-
         <button type="submit">
             إرسال الاستبانة
         </button>
 
     </form>
     """
-
-    # --------------------------------------------------------
-    # عرض الطلبات السابقة
-    # --------------------------------------------------------
 
     previous = """
     <h3>
@@ -2324,6 +2302,7 @@ def training_needs():
 
             previous += f"""
             <tr>
+
                 <td>
                     {row["course_name"]}
                 </td>
@@ -2347,6 +2326,7 @@ def training_needs():
                 <td>
                     {row["created_at"]}
                 </td>
+
             </tr>
             """
 
@@ -2354,9 +2334,11 @@ def training_needs():
 
         previous += """
         <tr>
+
             <td colspan="6">
                 لم يتم إرسال أي احتياج تدريبي حتى الآن.
             </td>
+
         </tr>
         """
 
@@ -2462,6 +2444,7 @@ def admin_training_needs():
     <table>
 
         <tr>
+
             <th>الموظف</th>
             <th>الإدارة</th>
             <th>المسمى الوظيفي</th>
@@ -2472,6 +2455,7 @@ def admin_training_needs():
             <th>الحالة</th>
             <th>التاريخ</th>
             <th>تحديث الحالة</th>
+
         </tr>
     """
 
@@ -2580,9 +2564,11 @@ def admin_training_needs():
 
         table += """
         <tr>
+
             <td colspan="10">
                 لا توجد طلبات احتياج تدريبي حتى الآن.
             </td>
+
         </tr>
         """
 
@@ -2662,9 +2648,19 @@ def employee_portal():
 
             attendance_table += f"""
             <tr>
-                <td>{row["course"]}</td>
-                <td>{row["status"]}</td>
-                <td>{row["date"]}</td>
+
+                <td>
+                    {row["course"]}
+                </td>
+
+                <td>
+                    {row["status"]}
+                </td>
+
+                <td>
+                    {row["date"]}
+                </td>
+
             </tr>
             """
 
@@ -2672,9 +2668,11 @@ def employee_portal():
 
         attendance_table += """
         <tr>
+
             <td colspan="3">
                 لا توجد سجلات حضور حتى الآن.
             </td>
+
         </tr>
         """
 
