@@ -243,7 +243,8 @@ def manifest():
 
 @app.route("/sw.js")
 def service_worker():
-    return send_from_directory(".", "sw.js")app.route("/")
+    return send_from_directory(".", "sw.js")
+    app.route("/")
 def home():
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
