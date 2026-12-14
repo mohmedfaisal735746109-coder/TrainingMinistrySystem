@@ -57,7 +57,7 @@ ADMIN_EMAIL = "mohmedfaisal735746109@gmail.com"
 
 ADMIN_PASSWORD = os.environ.get(
     "ADMIN_PASSWORD",
-    "1234"
+    "779309335"
 )
 
 
@@ -208,6 +208,25 @@ def init_db():
                 """
             )
 
+            # ====================================================
+            # جدول استبانة الاحتياج التدريبي - جديد
+            # ====================================================
+
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS training_needs(
+                    id SERIAL PRIMARY KEY,
+                    employee_id INTEGER NOT NULL,
+                    course_name TEXT NOT NULL,
+                    priority TEXT,
+                    reason TEXT,
+                    notes TEXT,
+                    status TEXT DEFAULT 'جديد',
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+
         else:
 
             cursor.executescript(
@@ -246,6 +265,17 @@ def init_db():
                     status TEXT NOT NULL,
                     date TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS training_needs(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_id INTEGER NOT NULL,
+                    course_name TEXT NOT NULL,
+                    priority TEXT,
+                    reason TEXT,
+                    notes TEXT,
+                    status TEXT DEFAULT 'جديد',
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -265,10 +295,14 @@ def init_db():
 
 
 # ============================================================
-# إنشاء حساب مدير النظام
+# إنشاء / تحديث حساب مدير النظام
 # ============================================================
 
 def seed_admin():
+
+    password_hash = generate_password_hash(
+        ADMIN_PASSWORD
+    )
 
     # البحث عن الحساب القديم admin
     old_admin = q(
@@ -299,11 +333,17 @@ def seed_admin():
             q(
                 """
                 UPDATE employees
-                SET username=?
+                SET username=?,
+                    password_hash=?,
+                    name=?,
+                    job=?
                 WHERE id=?
                 """,
                 (
                     ADMIN_EMAIL,
+                    password_hash,
+                    "مدير النظام",
+                    "مدير إدارة التدريب والتأهيل",
                     old_admin["id"]
                 ),
                 commit=True
@@ -311,7 +351,8 @@ def seed_admin():
 
         return
 
-    # إذا كان حساب المدير موجوداً بالفعل فلا ننشئ حساباً جديداً
+    # إذا كان حساب المدير موجوداً بالفعل
+    # يتم تحديث كلمة المرور والبيانات
     existing_admin = q(
         """
         SELECT id
@@ -323,11 +364,25 @@ def seed_admin():
     )
 
     if existing_admin:
-        return
 
-    password_hash = generate_password_hash(
-        ADMIN_PASSWORD
-    )
+        q(
+            """
+            UPDATE employees
+            SET password_hash=?,
+                name=?,
+                job=?
+            WHERE id=?
+            """,
+            (
+                password_hash,
+                "مدير النظام",
+                "مدير إدارة التدريب والتأهيل",
+                existing_admin["id"]
+            ),
+            commit=True
+        )
+
+        return
 
     connection, is_postgres = conn()
 
@@ -532,6 +587,29 @@ th{
     font-size:13px;
 }
 
+/* ============================================================
+   اسم مدير النظام - إضافة جديدة
+   ============================================================ */
+
+.manager-box{
+    margin-top:14px;
+    padding:10px 15px;
+    background:rgba(255,255,255,.12);
+    border-radius:9px;
+    display:inline-block;
+}
+
+.manager-box strong{
+    display:block;
+    font-size:16px;
+}
+
+.manager-box span{
+    display:block;
+    font-size:13px;
+    margin-top:4px;
+}
+
 @media(max-width:650px){
 
     nav a{
@@ -588,6 +666,13 @@ def page(title, body):
     <header>
         <h1>نظام إدارة التدريب والتأهيل</h1>
         <div>وزارة التعليم العالي والبحث العلمي</div>
+
+        {% if session.get('role') == 'employee' %}
+        <div class="manager-box">
+            <strong>مدير النظام: محمد فيصل محمد أحمد</strong>
+            <span>مدير إدارة التدريب والتأهيل</span>
+        </div>
+        {% endif %}
     </header>
 
     <nav>
@@ -599,11 +684,13 @@ def page(title, body):
             <a href="/courses">الدورات</a>
             <a href="/attendance">الحضور</a>
             <a href="/messages">التعاميم</a>
+            <a href="/training-needs/admin">استبانة الاحتياج التدريبي</a>
             <a href="/logout">خروج</a>
 
         {% elif session.get('role') == 'employee' %}
 
             <a href="/employee">بوابتي</a>
+            <a href="/training-needs">استبانة الاحتياج التدريبي</a>
             <a href="/logout">خروج</a>
 
         {% else %}
@@ -1754,6 +1841,702 @@ def messages():
 
 
 # ============================================================
+# استبانة الاحتياج التدريبي للموظف
+# ============================================================
+
+@app.route(
+    "/training-needs",
+    methods=["GET", "POST"]
+)
+@emp_required
+def training_needs():
+
+    employee_id = session.get(
+        "employee_id"
+    )
+
+    employee = q(
+        """
+        SELECT *
+        FROM employees
+        WHERE id=?
+        """,
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+
+        session.clear()
+
+        return redirect(
+            url_for("employee_login")
+        )
+
+    if request.method == "POST":
+
+        saved_count = 0
+
+        # ----------------------------------------------------
+        # استقبال عدة دورات تدريبية في نفس الاستبانة
+        # ----------------------------------------------------
+
+        course_names = request.form.getlist(
+            "course_name"
+        )
+
+        priorities = request.form.getlist(
+            "priority"
+        )
+
+        reasons = request.form.getlist(
+            "reason"
+        )
+
+        notes = request.form.getlist(
+            "notes"
+        )
+
+        for index, course_name in enumerate(course_names):
+
+            course_name = course_name.strip()
+
+            if not course_name:
+                continue
+
+            priority = ""
+
+            reason = ""
+
+            note = ""
+
+            if index < len(priorities):
+                priority = priorities[index].strip()
+
+            if index < len(reasons):
+                reason = reasons[index].strip()
+
+            if index < len(notes):
+                note = notes[index].strip()
+
+            q(
+                """
+                INSERT INTO training_needs(
+                    employee_id,
+                    course_name,
+                    priority,
+                    reason,
+                    notes,
+                    status,
+                    created_at
+                )
+                VALUES(
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?
+                )
+                """,
+                (
+                    employee_id,
+                    course_name,
+                    priority,
+                    reason,
+                    note,
+                    "جديد",
+                    datetime.now().strftime(
+                        "%Y-%m-%d %H:%M"
+                    )
+                ),
+                commit=True
+            )
+
+            saved_count += 1
+
+        if saved_count > 0:
+
+            flash(
+                "تم إرسال استبانة الاحتياج التدريبي بنجاح"
+            )
+
+        else:
+
+            flash(
+                "يرجى إدخال دورة تدريبية واحدة على الأقل"
+            )
+
+        return redirect(
+            url_for("training_needs")
+        )
+
+    # --------------------------------------------------------
+    # عرض الاستبانات السابقة للموظف
+    # --------------------------------------------------------
+
+    rows = q(
+        """
+        SELECT *
+        FROM training_needs
+        WHERE employee_id=?
+        ORDER BY id DESC
+        """,
+        (employee_id,)
+    )
+
+    form = """
+    <div class="card">
+
+        <h3>
+            استبانة تحديد الاحتياج التدريبي
+        </h3>
+
+        <p>
+            يرجى كتابة الدورات التدريبية التي تحتاجها،
+            وتحديد الأولوية وسبب الاحتياج لكل دورة.
+        </p>
+
+    </div>
+
+    <form method="post">
+
+        <div class="form">
+
+            <h3>
+                الدورة الأولى
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form">
+
+            <h3>
+                الدورة الثانية
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form">
+
+            <h3>
+                الدورة الثالثة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form">
+
+            <h3>
+                الدورة الرابعة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form">
+
+            <h3>
+                الدورة الخامسة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+
+        <button type="submit">
+            إرسال الاستبانة
+        </button>
+
+    </form>
+    """
+
+    # --------------------------------------------------------
+    # عرض الطلبات السابقة
+    # --------------------------------------------------------
+
+    previous = """
+    <h3>
+        طلبات التدريب السابقة
+    </h3>
+
+    <table>
+
+        <tr>
+            <th>الدورة المطلوبة</th>
+            <th>الأولوية</th>
+            <th>سبب الاحتياج</th>
+            <th>الملاحظات</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+        </tr>
+    """
+
+    if rows:
+
+        for row in rows:
+
+            previous += f"""
+            <tr>
+                <td>
+                    {row["course_name"]}
+                </td>
+
+                <td>
+                    {row["priority"] or ""}
+                </td>
+
+                <td>
+                    {row["reason"] or ""}
+                </td>
+
+                <td>
+                    {row["notes"] or ""}
+                </td>
+
+                <td>
+                    {row["status"] or "جديد"}
+                </td>
+
+                <td>
+                    {row["created_at"]}
+                </td>
+            </tr>
+            """
+
+    else:
+
+        previous += """
+        <tr>
+            <td colspan="6">
+                لم يتم إرسال أي احتياج تدريبي حتى الآن.
+            </td>
+        </tr>
+        """
+
+    previous += "</table>"
+
+    return page(
+        "استبانة الاحتياج التدريبي",
+        form + previous
+    )
+
+
+# ============================================================
+# إدارة استبانة الاحتياج التدريبي للمدير
+# ============================================================
+
+@app.route(
+    "/training-needs/admin",
+    methods=["GET", "POST"]
+)
+@admin_required
+def admin_training_needs():
+
+    if request.method == "POST":
+
+        need_id = request.form.get(
+            "need_id",
+            ""
+        ).strip()
+
+        status = request.form.get(
+            "status",
+            "جديد"
+        ).strip()
+
+        allowed_statuses = [
+            "جديد",
+            "قيد الدراسة",
+            "معتمد",
+            "غير معتمد"
+        ]
+
+        if (
+            need_id
+            and status in allowed_statuses
+        ):
+
+            q(
+                """
+                UPDATE training_needs
+                SET status=?
+                WHERE id=?
+                """,
+                (
+                    status,
+                    need_id
+                ),
+                commit=True
+            )
+
+            flash(
+                "تم تحديث حالة طلب التدريب"
+            )
+
+        else:
+
+            flash(
+                "بيانات تحديث الحالة غير صحيحة"
+            )
+
+        return redirect(
+            url_for("admin_training_needs")
+        )
+
+    rows = q(
+        """
+        SELECT
+            t.*,
+            e.name AS employee,
+            e.department AS department,
+            e.job AS job
+        FROM training_needs t
+        JOIN employees e
+            ON e.id = t.employee_id
+        ORDER BY t.id DESC
+        """
+    )
+
+    table = """
+    <div class="card">
+
+        <h3>
+            استبانة الاحتياج التدريبي للموظفين
+        </h3>
+
+        <p>
+            من خلال هذه الصفحة يمكن للإدارة الاطلاع
+            على الدورات التي طلبها الموظفون ومراجعة
+            الاحتياجات التدريبية وتحديث حالة كل طلب.
+        </p>
+
+    </div>
+
+    <table>
+
+        <tr>
+            <th>الموظف</th>
+            <th>الإدارة</th>
+            <th>المسمى الوظيفي</th>
+            <th>الدورة المطلوبة</th>
+            <th>الأولوية</th>
+            <th>سبب الاحتياج</th>
+            <th>الملاحظات</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+            <th>تحديث الحالة</th>
+        </tr>
+    """
+
+    if rows:
+
+        for row in rows:
+
+            current_status = (
+                row["status"]
+                or "جديد"
+            )
+
+            table += f"""
+            <tr>
+
+                <td>
+                    {row["employee"]}
+                </td>
+
+                <td>
+                    {row["department"] or ""}
+                </td>
+
+                <td>
+                    {row["job"] or ""}
+                </td>
+
+                <td>
+                    {row["course_name"]}
+                </td>
+
+                <td>
+                    {row["priority"] or ""}
+                </td>
+
+                <td>
+                    {row["reason"] or ""}
+                </td>
+
+                <td>
+                    {row["notes"] or ""}
+                </td>
+
+                <td>
+                    {current_status}
+                </td>
+
+                <td>
+                    {row["created_at"]}
+                </td>
+
+                <td>
+
+                    <form method="post">
+
+                        <input
+                            type="hidden"
+                            name="need_id"
+                            value="{row["id"]}"
+                        >
+
+                        <select name="status">
+
+                            <option
+                                value="جديد"
+                                {"selected" if current_status == "جديد" else ""}
+                            >
+                                جديد
+                            </option>
+
+                            <option
+                                value="قيد الدراسة"
+                                {"selected" if current_status == "قيد الدراسة" else ""}
+                            >
+                                قيد الدراسة
+                            </option>
+
+                            <option
+                                value="معتمد"
+                                {"selected" if current_status == "معتمد" else ""}
+                            >
+                                معتمد
+                            </option>
+
+                            <option
+                                value="غير معتمد"
+                                {"selected" if current_status == "غير معتمد" else ""}
+                            >
+                                غير معتمد
+                            </option>
+
+                        </select>
+
+                        <button type="submit">
+                            تحديث
+                        </button>
+
+                    </form>
+
+                </td>
+
+            </tr>
+            """
+
+    else:
+
+        table += """
+        <tr>
+            <td colspan="10">
+                لا توجد طلبات احتياج تدريبي حتى الآن.
+            </td>
+        </tr>
+        """
+
+    table += "</table>"
+
+    return page(
+        "إدارة الاحتياجات التدريبية",
+        table
+    )
+
+
+# ============================================================
 # بوابة الموظف
 # ============================================================
 
@@ -1893,6 +2676,13 @@ def employee_portal():
         <p>
             {department} - {job}
         </p>
+
+        <a
+            class="btn"
+            href="/training-needs"
+        >
+            استبانة الاحتياج التدريبي
+        </a>
 
     </div>
     """
