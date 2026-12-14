@@ -1,8 +1,7 @@
 
 import os, secrets
-from datetime import datetime
-from functools import wrapsfrom flask import Flask, request, redirect, url_for, 
-render_template_string, session, flash, jsonify, send_from_directory
+from datetime import datetimefrom functools import wraps
+from flask import Flask, request, redirect, url_for, render_template_string, session, flash, jsonify, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
 
 try:
@@ -245,7 +244,8 @@ def manifest():
 @app.route("/sw.js")
 def service_worker():
     return send_from_directory(".", "sw.js")
-    app.route("/")
+
+@app.route("/")
 def home():
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
