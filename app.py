@@ -1189,7 +1189,60 @@ def employees():
 
                 flash(
                     "تعذر الإضافة. تأكد أن اسم المستخدم غير مكرر."
+        @app.route("/employees", methods=["GET", "POST"])
+@admin_required
+def employees():
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        department = request.form.get("department", "").strip()
+        job = request.form.get("job", "").strip()
+        phone = request.form.get("phone", "").strip()
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+
+        if not name or not username or not password:
+            flash("يرجى تعبئة البيانات المطلوبة.")
+            return redirect(url_for("employees"))
+
+        password_hash = generate_password_hash(password)
+
+        try:
+
+            q(
+                """
+                INSERT INTO employees
+                (
+                    name,
+                    department,
+                    job,
+                    phone,
+                    username,
+                    password_hash
                 )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    name,
+                    department,
+                    job,
+                    phone,
+                    username,
+                    password_hash
+                ),
+                commit=True
+            )
+
+            flash("تمت إضافة الموظف وإنشاء الحساب بنجاح.")
+
+        except Exception:
+
+            flash(
+                "تعذر إضافة الموظف. قد يكون البريد الإلكتروني / اسم المستخدم مستخدماً من قبل."
+            )
+
+        return redirect(url_for("employees"))
 
     rows = q(
         """
@@ -1289,6 +1342,11 @@ def employees():
         """
 
     table += "</table>"
+
+    return page(
+        "الموظفون",
+        form + table
+    )
 
     return page(
         "الموظفون",
