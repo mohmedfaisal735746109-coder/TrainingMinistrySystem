@@ -237,7 +237,13 @@ def employee_login():
 @app.route("/logout")
 def logout():
     session.clear(); return redirect(url_for("login"))
-@app.route("/")
+@app.route("/manifest.json")
+def manifest():
+    return send_from_directory(".", "manifest.json")
+
+@app.route("/sw.js")
+def service_worker():
+    return send_from_directory(".", "sw.js")app.route("/")
 def home():
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
