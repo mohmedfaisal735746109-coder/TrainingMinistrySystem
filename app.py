@@ -575,7 +575,122 @@ th{
         width:100%;
     }
 }
-"""
+/* ============================================================
+   تكبير الخط وتحسين القراءة في جميع واجهات التطبيق
+   ============================================================ */
+
+html {
+    font-size: 18px;
+}
+
+body {
+    font-size: 18px;
+    line-height: 1.7;
+}
+
+/* العناوين */
+h1 {
+    font-size: 2rem !important;
+}
+
+h2 {
+    font-size: 1.6rem !important;
+}
+
+h3 {
+    font-size: 1.35rem !important;
+}
+
+/* القوائم والروابط */
+nav,
+nav a,
+nav button,
+a {
+    font-size: 18px;
+}
+
+/* النصوص والبطاقات والجداول */
+.card,
+.box,
+.container,
+.content,
+table,
+th,
+td,
+label,
+p,
+span,
+li {
+    font-size: 18px;
+}
+
+/* جميع حقول الإدخال */
+input,
+select,
+textarea {
+    font-size: 18px !important;
+    line-height: 1.6;
+    padding: 12px !important;
+    min-height: 48px;
+    box-sizing: border-box;
+}
+
+/* الأزرار */
+button,
+.btn,
+input[type="submit"],
+input[type="button"] {
+    font-size: 18px !important;
+    line-height: 1.5;
+    padding: 12px 18px !important;
+    min-height: 48px;
+}
+
+/* رؤوس الجداول */
+th {
+    font-size: 18px !important;
+    font-weight: bold;
+}
+
+/* بيانات الجداول */
+td {
+    font-size: 18px !important;
+}
+
+/* رسائل التنبيه */
+.flash {
+    font-size: 18px !important;
+    line-height: 1.7;
+}
+
+/* تحسين الخط في الجوال */
+@media (max-width: 600px) {
+    html {
+        font-size: 18px;
+    }
+
+    body {
+        font-size: 18px;
+    }
+
+    input,
+    select,
+    textarea,
+    button,
+    .btn {
+        font-size: 18px !important;
+    }
+
+    table {
+        font-size: 17px;
+    }
+
+    th,
+    td {
+        font-size: 17px !important;
+        padding: 10px !important;
+    }
+}""
 
 
 # ============================================================
