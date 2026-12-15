@@ -154,6 +154,8 @@ def q(sql, params=(), one=False, commit=False):
             cursor.close()
 
         connection.close()
+
+
 def init_db():
 
     connection, is_postgres = conn()
@@ -384,12 +386,18 @@ CSS = """
     box-sizing:border-box;
 }
 
+html{
+    font-size:20px;
+}
+
 body{
     font-family:Arial,sans-serif;
     background:#f4f7fa;
     margin:0;
     direction:rtl;
     color:#17212b;
+    font-size:20px;
+    line-height:1.8;
 }
 
 header{
@@ -401,16 +409,17 @@ header{
 
 header h1{
     margin:0 0 8px 0;
+    font-size:2.2rem !important;
 }
 
 .ministry-name{
-    font-size:16px;
+    font-size:20px !important;
     margin-top:4px;
 }
 
 .manager-box{
     margin:14px auto 0;
-    padding:10px 18px;
+    padding:12px 20px;
     background:rgba(255,255,255,.12);
     border-radius:9px;
     display:block;
@@ -420,18 +429,18 @@ header h1{
 
 .manager-box strong{
     display:block;
-    font-size:16px;
+    font-size:20px !important;
 }
 
 .manager-box span{
     display:block;
-    font-size:13px;
+    font-size:18px !important;
     margin-top:4px;
 }
 
 nav{
     background:#fff;
-    padding:12px;
+    padding:14px;
     text-align:center;
     box-shadow:0 2px 8px #ddd;
     position:sticky;
@@ -444,6 +453,7 @@ nav a{
     text-decoration:none;
     font-weight:bold;
     margin:0 7px;
+    font-size:20px !important;
 }
 
 main{
@@ -471,7 +481,7 @@ main{
 }
 
 .big{
-    font-size:30px;
+    font-size:32px !important;
     font-weight:bold;
     color:#123b5d;
 }
@@ -480,11 +490,16 @@ input,
 textarea,
 select{
     width:100%;
-    padding:11px;
-    margin:6px 0 13px;
+    padding:13px !important;
+    margin:7px 0 14px;
     border:1px solid #ccd5dd;
     border-radius:7px;
     background:#fff;
+    font-family:Arial,sans-serif;
+    font-size:20px !important;
+    line-height:1.7;
+    min-height:52px;
+    box-sizing:border-box;
 }
 
 button,
@@ -493,10 +508,14 @@ button,
     color:#fff;
     border:0;
     border-radius:7px;
-    padding:11px 17px;
+    padding:13px 20px !important;
     cursor:pointer;
     text-decoration:none;
     display:inline-block;
+    font-family:Arial,sans-serif;
+    font-size:20px !important;
+    line-height:1.6;
+    min-height:52px;
 }
 
 button:hover,
@@ -509,24 +528,30 @@ table{
     border-collapse:collapse;
     background:#fff;
     margin-bottom:20px;
+    font-size:20px !important;
 }
 
 th,
 td{
-    padding:11px;
+    padding:13px !important;
     border-bottom:1px solid #e1e5e8;
     text-align:right;
+    font-size:20px !important;
+    line-height:1.7;
 }
 
 th{
     background:#eaf0f5;
+    font-weight:bold;
 }
 
 .alert{
     background:#fff2cc;
-    padding:12px;
+    padding:14px;
     border-radius:8px;
     margin-bottom:12px;
+    font-size:20px !important;
+    line-height:1.8;
 }
 
 .empty{
@@ -535,6 +560,7 @@ th{
     border-radius:10px;
     text-align:center;
     color:#666;
+    font-size:20px !important;
 }
 
 .login-box{
@@ -542,71 +568,55 @@ th{
     margin:30px auto;
 }
 
-.small{
-    color:#666;
-    font-size:13px;
-}
-
 .login-title{
     text-align:center;
     color:#123b5d;
     margin-bottom:20px;
+    font-size:1.7rem !important;
 }
 
-@media(max-width:650px){
-
-    nav a{
-        display:inline-block;
-        margin:5px 3px;
-        font-size:13px;
-    }
-
-    th,
-    td{
-        font-size:13px;
-        padding:8px;
-    }
-
-    main{
-        padding:0 10px;
-    }
-
-    .manager-box{
-        width:100%;
-    }
+.small{
+    color:#666;
+    font-size:17px !important;
 }
+
 /* ============================================================
    تكبير الخط وتحسين القراءة في جميع واجهات التطبيق
    ============================================================ */
 
-html {
-    font-size: 18px;
+html,
+body{
+    font-size:20px !important;
 }
 
-body {
-    font-size: 18px;
-    line-height: 1.7;
+body,
+p,
+span,
+li,
+label,
+div{
+    line-height:1.8;
 }
 
 /* العناوين */
-h1 {
-    font-size: 2rem !important;
+h1{
+    font-size:2.2rem !important;
 }
 
-h2 {
-    font-size: 1.6rem !important;
+h2{
+    font-size:1.8rem !important;
 }
 
-h3 {
-    font-size: 1.35rem !important;
+h3{
+    font-size:1.5rem !important;
 }
 
 /* القوائم والروابط */
 nav,
 nav a,
 nav button,
-a {
-    font-size: 18px;
+a{
+    font-size:20px !important;
 }
 
 /* النصوص والبطاقات والجداول */
@@ -620,77 +630,138 @@ td,
 label,
 p,
 span,
-li {
-    font-size: 18px;
+li{
+    font-size:20px !important;
 }
 
 /* جميع حقول الإدخال */
 input,
 select,
-textarea {
-    font-size: 18px !important;
-    line-height: 1.6;
-    padding: 12px !important;
-    min-height: 48px;
-    box-sizing: border-box;
+textarea{
+    font-size:20px !important;
+    line-height:1.7 !important;
+    padding:13px !important;
+    min-height:52px !important;
+    box-sizing:border-box;
 }
 
 /* الأزرار */
 button,
 .btn,
 input[type="submit"],
-input[type="button"] {
-    font-size: 18px !important;
-    line-height: 1.5;
-    padding: 12px 18px !important;
-    min-height: 48px;
+input[type="button"]{
+    font-size:20px !important;
+    line-height:1.6 !important;
+    padding:13px 20px !important;
+    min-height:52px !important;
 }
 
 /* رؤوس الجداول */
-th {
-    font-size: 18px !important;
-    font-weight: bold;
+th{
+    font-size:20px !important;
+    font-weight:bold;
 }
 
 /* بيانات الجداول */
-td {
-    font-size: 18px !important;
+td{
+    font-size:20px !important;
 }
 
 /* رسائل التنبيه */
-.flash {
-    font-size: 18px !important;
-    line-height: 1.7;
+.flash,
+.alert{
+    font-size:20px !important;
+    line-height:1.8 !important;
 }
 
 /* تحسين الخط في الجوال */
-@media (max-width: 600px) {
-    html {
-        font-size: 18px;
+@media(max-width:650px){
+
+    html{
+        font-size:20px !important;
     }
 
-    body {
-        font-size: 18px;
+    body{
+        font-size:20px !important;
+        line-height:1.8 !important;
+    }
+
+    header h1{
+        font-size:1.8rem !important;
+    }
+
+    .ministry-name{
+        font-size:19px !important;
+    }
+
+    .manager-box strong{
+        font-size:19px !important;
+    }
+
+    .manager-box span{
+        font-size:18px !important;
+    }
+
+    nav{
+        padding:12px 8px;
+    }
+
+    nav a{
+        display:inline-block;
+        margin:6px 3px;
+        font-size:18px !important;
+    }
+
+    main{
+        padding:0 10px;
+    }
+
+    h1{
+        font-size:1.8rem !important;
+    }
+
+    h2{
+        font-size:1.55rem !important;
+    }
+
+    h3{
+        font-size:1.35rem !important;
+    }
+
+    .card,
+    .form,
+    p,
+    span,
+    label,
+    li{
+        font-size:19px !important;
     }
 
     input,
     select,
     textarea,
     button,
-    .btn {
-        font-size: 18px !important;
+    .btn{
+        font-size:19px !important;
+        min-height:52px !important;
     }
 
-    table {
-        font-size: 17px;
+    table{
+        font-size:19px !important;
     }
 
     th,
-    td {
-        font-size: 17px !important;
-        padding: 10px !important;
+    td{
+        font-size:19px !important;
+        padding:11px !important;
     }
-}""
+
+    .alert,
+    .empty{
+        font-size:19px !important;
+    }
+}
+"""
 
 
 # ============================================================
