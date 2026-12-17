@@ -55,7 +55,7 @@ ADMIN_EMAIL = "mohmedfaisal735746109@gmail.com"
 
 ADMIN_PASSWORD = os.environ.get(
     "ADMIN_PASSWORD",
-    "779309335"
+    "779309335mm"
 )
 
 
@@ -871,7 +871,7 @@ def page(title, body):
 
         {% else %}
 
-            <a href="/login">
+            <a href="/admin-login">
                 دخول الإدارة
             </a>
 
@@ -953,7 +953,7 @@ def emp_required(fn):
 # ============================================================
 
 @app.route(
-    "/login",
+    "/admin-login",
     methods=["GET", "POST"]
 )
 def login():
@@ -1022,7 +1022,8 @@ def login():
             <input
                 name="username"
                 type="email"
-                placeholder="البريد الإلكتروني للمدير"
+                autocomplete="off"
+                placeholder="اكتب البريد الإلكتروني للمدير"
                 required
             >
 
@@ -1219,7 +1220,15 @@ def employee_login():
 @app.route("/logout")
 def logout():
 
+    role = session.get("role")
+
     session.clear()
+
+    if role == "employee":
+
+        return redirect(
+            url_for("employee_login")
+        )
 
     return redirect(
         url_for("login")
