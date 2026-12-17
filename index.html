@@ -402,47 +402,10 @@ input:focus{
       <div class="login-buttons">
 
         <button
-          class="btn"
-          onclick="showLogin('admin')">
-          👨‍💼 تسجيل دخول مدير النظام
-        </button>
-
-        <button
           class="btn blue"
           onclick="showLogin('employee')">
           👨‍💻 تسجيل دخول الموظف
         </button>
-
-      </div>
-
-      <!-- دخول المدير -->
-
-      <div id="adminForm" class="form-box">
-
-        <h3>دخول مدير النظام</h3>
-
-        <label>البريد الإلكتروني</label>
-
-        <input
-          id="adminUsername"
-          value="mohmedfaisal735746109@gmail.com"
-          placeholder="اسم المستخدم">
-
-        <label>كلمة المرور</label>
-
-        <input
-          id="adminPassword"
-          type="password"
-          placeholder="كلمة المرور">
-
-        <button
-          class="btn"
-          style="width:100%;margin-top:15px"
-          onclick="adminLogin()">
-          تسجيل الدخول
-        </button>
-
-        <div id="adminError" class="error"></div>
 
       </div>
 
@@ -714,93 +677,13 @@ input:focus{
 
 function showLogin(type){
 
-  document.getElementById("adminForm")
-    .classList.remove("active");
-
   document.getElementById("employeeForm")
     .classList.remove("active");
 
-  if(type==="admin"){
-
-    document.getElementById("adminForm")
-      .classList.add("active");
-
-  }else{
+  if(type==="employee"){
 
     document.getElementById("employeeForm")
       .classList.add("active");
-
-  }
-
-}
-
-
-async function adminLogin(){
-
-  const username =
-    document.getElementById("adminUsername").value.trim();
-
-  const password =
-    document.getElementById("adminPassword").value;
-
-  const error =
-    document.getElementById("adminError");
-
-  error.style.display="none";
-  error.textContent="";
-
-  if(!username || !password){
-
-    error.textContent="يرجى إدخال اسم المستخدم وكلمة المرور";
-    error.style.display="block";
-    return;
-
-  }
-
-  try{
-
-    const response = await fetch("/api/login",{
-
-      method:"POST",
-
-      headers:{
-        "Content-Type":"application/json"
-      },
-
-      body:JSON.stringify({
-
-        username:username,
-        password:password
-
-      })
-
-    });
-
-    const data = await response.json();
-
-    if(data.success){
-
-      document.getElementById("loginPage")
-        .style.display="none";
-
-      document.getElementById("appPage")
-        .style.display="block";
-
-      return;
-
-    }
-
-    error.textContent =
-      data.message || "بيانات الدخول غير صحيحة";
-
-    error.style.display="block";
-
-  }catch(e){
-
-    error.textContent =
-      "تعذر الاتصال بالنظام. تأكد من اكتمال تشغيل التطبيق.";
-
-    error.style.display="block";
 
   }
 
