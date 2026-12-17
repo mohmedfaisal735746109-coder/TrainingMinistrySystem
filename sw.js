@@ -1,4 +1,4 @@
-const CACHE_NAME = "training-ministry-v1";
+const CACHE_NAME = "training-ministry-v2";
 
 const APP_FILES = [
   "/",
@@ -28,7 +28,43 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
+
+  // صفحات النظام الديناميكية لا تستخدم النسخة المخزنة
+  if (
+    event.request.method !== "GET" ||
+    event.request.url.includes("/admin-login") ||
+    event.request.url.includes("/employee-login") ||
+    event.request.url.includes("/employees") ||
+    event.request.url.includes("/courses") ||
+    event.request.url.includes("/attendance") ||
+    event.request.url.includes("/messages") ||
+    event.request.url.includes("/training-needs") ||
+    event.request.url.includes("/logout")
+  ) {
+    event.respondWith(
+      fetch(event.request)
+    );
+
+    return;
+  }
+
+  // الملفات الثابتة تعمل من الإنترنت أولاً
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request)
+      .then(response => {
+
+        if (response && response.ok) {
+
+          const responseClone = response.clone();
+
+          caches.open(CACHE_NAME).then(cache => {
+            cache.put(event.request, responseClone);
+          });
+
+        }
+
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
