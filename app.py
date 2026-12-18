@@ -678,6 +678,21 @@ td{
     line-height:1.8 !important;
 }
 
+.dashboard-card{
+    text-align:center;
+}
+
+.dashboard-card h3{
+    color:#123b5d;
+    margin-top:0;
+}
+
+.dashboard-card .btn{
+    width:100%;
+    text-align:center;
+    margin-top:8px;
+}
+
 @media(max-width:650px){
 
     html{
@@ -979,7 +994,7 @@ def login():
     if session.get("role") == "admin":
 
         return redirect(
-            url_for("home")
+            url_for("admin_dashboard")
         )
 
     if request.method == "POST":
@@ -987,7 +1002,7 @@ def login():
         username = request.form.get(
             "username",
             ""
-        ).strip()
+        ).strip().lower()
 
         password = request.form.get(
             "password",
@@ -1034,7 +1049,7 @@ def login():
 
         if (
             row
-            and username == ADMIN_EMAIL
+            and username == ADMIN_EMAIL.lower()
             and row["password_hash"]
             and check_password_hash(
                 row["password_hash"],
@@ -1051,7 +1066,7 @@ def login():
             session["manager_name"] = MANAGER_NAME
 
             return redirect(
-                url_for("home")
+                url_for("admin_dashboard")
             )
 
         flash(
@@ -1131,6 +1146,191 @@ def login():
 
 
 # ============================================================
+# لوحة تحكم مدير النظام
+# ============================================================
+
+@app.route("/admin-dashboard")
+@admin_required
+def admin_dashboard():
+
+    employee_count = q(
+        """
+        SELECT COUNT(*) AS total
+        FROM employees
+        WHERE username <> ?
+        AND username <> ?
+        """,
+        (
+            "admin",
+            ADMIN_EMAIL
+        ),
+        one=True
+    )
+
+    course_count = q(
+        """
+        SELECT COUNT(*) AS total
+        FROM courses
+        """,
+        one=True
+    )
+
+    attendance_count = q(
+        """
+        SELECT COUNT(*) AS total
+        FROM attendance
+        """,
+        one=True
+    )
+
+    needs_count = q(
+        """
+        SELECT COUNT(*) AS total
+        FROM training_needs
+        """,
+        one=True
+    )
+
+    employees_total = employee_count["total"] if employee_count else 0
+    courses_total = course_count["total"] if course_count else 0
+    attendance_total = attendance_count["total"] if attendance_count else 0
+    needs_total = needs_count["total"] if needs_count else 0
+
+    body = f"""
+    <div class="card">
+
+        <h3>
+            مرحباً بكم في لوحة تحكم مدير النظام
+        </h3>
+
+        <p>
+            مدير النظام: <strong>{MANAGER_NAME}</strong>
+        </p>
+
+        <p>
+            المسمى الوظيفي: <strong>{MANAGER_JOB}</strong>
+        </p>
+
+    </div>
+
+    <div class="grid">
+
+        <div class="card dashboard-card">
+
+            <div class="big">
+                {employees_total}
+            </div>
+
+            <h3>
+                الموظفون
+            </h3>
+
+            <a
+                class="btn"
+                href="/employees"
+            >
+                إدارة الموظفين
+            </a>
+
+        </div>
+
+        <div class="card dashboard-card">
+
+            <div class="big">
+                {courses_total}
+            </div>
+
+            <h3>
+                الدورات التدريبية
+            </h3>
+
+            <a
+                class="btn"
+                href="/courses"
+            >
+                إدارة الدورات
+            </a>
+
+        </div>
+
+        <div class="card dashboard-card">
+
+            <div class="big">
+                {attendance_total}
+            </div>
+
+            <h3>
+                سجلات الحضور
+            </h3>
+
+            <a
+                class="btn"
+                href="/attendance"
+            >
+                إدارة الحضور
+            </a>
+
+        </div>
+
+        <div class="card dashboard-card">
+
+            <div class="big">
+                {needs_total}
+            </div>
+
+            <h3>
+                طلبات الاحتياج التدريبي
+            </h3>
+
+            <a
+                class="btn"
+                href="/training-needs/admin"
+            >
+                مراجعة الاحتياجات
+            </a>
+
+        </div>
+
+        <div class="card dashboard-card">
+
+            <h3>
+                التعاميم والتواصل
+            </h3>
+
+            <a
+                class="btn"
+                href="/messages"
+            >
+                إدارة التعاميم
+            </a>
+
+        </div>
+
+        <div class="card dashboard-card">
+
+            <h3>
+                بوابة الموظفين
+            </h3>
+
+            <a
+                class="btn"
+                href="/employee-login"
+            >
+                تسجيل دخول الموظفين
+            </a>
+
+        </div>
+
+    </div>
+    """
+
+    return page(
+        "لوحة تحكم مدير النظام",
+        body
+    )
+
+
+# ============================================================
 # API تسجيل دخول الإدارة
 # ============================================================
 
@@ -1149,7 +1349,7 @@ def api_login():
             "username",
             ""
         )
-    ).strip()
+    ).strip().lower()
 
     password = str(
         data.get(
@@ -1170,7 +1370,7 @@ def api_login():
 
     if (
         row
-        and username == ADMIN_EMAIL
+        and username == ADMIN_EMAIL.lower()
         and row["password_hash"]
         and check_password_hash(
             row["password_hash"],
@@ -1189,7 +1389,7 @@ def api_login():
         return jsonify(
             {
                 "success": True,
-                "redirect": "/"
+                "redirect": "/admin-dashboard"
             }
         )
 
@@ -1216,7 +1416,7 @@ def employee_login():
         email = request.form.get(
             "username",
             ""
-        ).strip()
+        ).strip().lower()
 
         password = request.form.get(
             "password",
@@ -1236,7 +1436,7 @@ def employee_login():
         if (
             row
             and email != "admin"
-            and email != ADMIN_EMAIL
+            and email != ADMIN_EMAIL.lower()
             and row["password_hash"]
             and check_password_hash(
                 row["password_hash"],
@@ -1364,9 +1564,23 @@ def service_worker():
 @app.route("/")
 def home():
 
-    # إذا لم يكن المدير مسجلاً الدخول
-    # تظهر الصفحة الرئيسية الموجودة في index.html
-    # ولا يتم إجباره على تسجيل الدخول.
+    # مدير النظام المسجل دخوله
+    # ينتقل مباشرة إلى لوحة التحكم
+    if session.get("role") == "admin":
+
+        return redirect(
+            url_for("admin_dashboard")
+        )
+
+    # الموظف المسجل دخوله
+    if session.get("role") == "employee":
+
+        return redirect(
+            url_for("employee_portal")
+        )
+
+    # الزائر غير المسجل
+    # تظهر له الصفحة الرئيسية الموجودة في index.html
 
     index_path = os.path.join(
         BASE_DIR,
@@ -1437,7 +1651,7 @@ def employees():
         username = request.form.get(
             "username",
             ""
-        ).strip()
+        ).strip().lower()
 
         password = request.form.get(
             "password",
