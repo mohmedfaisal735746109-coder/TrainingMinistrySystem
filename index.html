@@ -403,20 +403,64 @@ input:focus{
 
         <!-- دخول مدير النظام -->
 
-        <a
+        <button
+          type="button"
           class="btn"
-          href="https://training-ministry-system.onrender.com/admin-login"
-          style="display:block;text-align:center;text-decoration:none">
+          onclick="showLogin('admin')">
           👨‍💼 تسجيل دخول مدير النظام
-        </a>
+        </button>
 
         <button
+          type="button"
           class="btn blue"
           onclick="showLogin('employee')">
           👨‍💻 تسجيل دخول الموظف
         </button>
 
       </div>
+
+
+      <!-- دخول مدير النظام -->
+
+      <div id="adminForm" class="form-box">
+
+        <h3>دخول مدير النظام</h3>
+
+        <form action="/admin-login" method="post">
+
+          <label>البريد الإلكتروني</label>
+
+          <input
+            name="username"
+            type="email"
+            placeholder="البريد الإلكتروني"
+            autocomplete="username"
+            required>
+
+          <label>كلمة المرور</label>
+
+          <input
+            name="password"
+            type="password"
+            placeholder="كلمة المرور"
+            autocomplete="current-password"
+            required>
+
+          <button
+            class="btn"
+            style="width:100%;margin-top:15px"
+            type="submit">
+            دخول مدير النظام
+          </button>
+
+        </form>
+
+        <div class="info">
+          الدخول مخصص لمدير النظام.
+        </div>
+
+      </div>
+
 
       <!-- دخول الموظف -->
 
@@ -686,8 +730,18 @@ input:focus{
 
 function showLogin(type){
 
+  document.getElementById("adminForm")
+    .classList.remove("active");
+
   document.getElementById("employeeForm")
     .classList.remove("active");
+
+  if(type==="admin"){
+
+    document.getElementById("adminForm")
+      .classList.add("active");
+
+  }
 
   if(type==="employee"){
 
