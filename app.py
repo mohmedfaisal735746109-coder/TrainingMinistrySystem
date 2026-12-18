@@ -156,6 +156,10 @@ def q(sql, params=(), one=False, commit=False):
         connection.close()
 
 
+# ============================================================
+# تهيئة قاعدة البيانات
+# ============================================================
+
 def init_db():
 
     connection, is_postgres = conn()
@@ -217,10 +221,6 @@ def init_db():
             """
         )
 
-        # ====================================================
-        # جدول استبانة الاحتياج التدريبي
-        # ====================================================
-
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS training_needs(
@@ -262,7 +262,6 @@ def seed_admin():
         ADMIN_PASSWORD
     )
 
-    # البحث عن الحساب القديم admin
     old_admin = q(
         """
         SELECT id
@@ -312,7 +311,6 @@ def seed_admin():
 
         return
 
-    # إذا كان حساب المدير موجوداً بالفعل
     existing_admin = q(
         """
         SELECT id
@@ -370,11 +368,29 @@ def seed_admin():
 
 
 # ============================================================
-# تهيئة قاعدة البيانات عند تشغيل التطبيق
+# تهيئة قاعدة البيانات مرة واحدة قبل أول طلب
 # ============================================================
 
-init_db()
-seed_admin()
+_db_ready = False
+
+
+def ensure_database():
+
+    global _db_ready
+
+    if _db_ready:
+        return
+
+    init_db()
+    seed_admin()
+
+    _db_ready = True
+
+
+@app.before_request
+def prepare_database():
+
+    ensure_database()
 
 
 # ============================================================
@@ -391,7 +407,7 @@ html{
 }
 
 body{
-    font-family:Arial,sans-serif;
+    font-family:Tahoma,Arial,sans-serif;
     background:#f4f7fa;
     margin:0;
     direction:rtl;
@@ -580,10 +596,6 @@ th{
     font-size:17px !important;
 }
 
-/* ============================================================
-   تكبير الخط وتحسين القراءة في جميع واجهات التطبيق
-   ============================================================ */
-
 html,
 body{
     font-size:20px !important;
@@ -598,7 +610,6 @@ div{
     line-height:1.8;
 }
 
-/* العناوين */
 h1{
     font-size:2.2rem !important;
 }
@@ -611,7 +622,6 @@ h3{
     font-size:1.5rem !important;
 }
 
-/* القوائم والروابط */
 nav,
 nav a,
 nav button,
@@ -619,7 +629,6 @@ a{
     font-size:20px !important;
 }
 
-/* النصوص والبطاقات والجداول */
 .card,
 .box,
 .container,
@@ -634,7 +643,6 @@ li{
     font-size:20px !important;
 }
 
-/* جميع حقول الإدخال */
 input,
 select,
 textarea{
@@ -645,7 +653,6 @@ textarea{
     box-sizing:border-box;
 }
 
-/* الأزرار */
 button,
 .btn,
 input[type="submit"],
@@ -656,25 +663,21 @@ input[type="button"]{
     min-height:52px !important;
 }
 
-/* رؤوس الجداول */
 th{
     font-size:20px !important;
     font-weight:bold;
 }
 
-/* بيانات الجداول */
 td{
     font-size:20px !important;
 }
 
-/* رسائل التنبيه */
 .flash,
 .alert{
     font-size:20px !important;
     line-height:1.8 !important;
 }
 
-/* تحسين الخط في الجوال */
 @media(max-width:650px){
 
     html{
@@ -765,7 +768,7 @@ td{
 
 
 # ============================================================
-# صفحة عامة
+# الصفحة العامة
 # ============================================================
 
 def page(title, body):
@@ -789,9 +792,27 @@ def page(title, body):
         )
 
     template = """
-    <style>
-    {{ css|safe }}
-    </style>
+    <!doctype html>
+    <html lang="ar" dir="rtl">
+
+    <head>
+
+        <meta charset="utf-8">
+
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1"
+        >
+
+        <title>{{ title }}</title>
+
+        <style>
+            {{ css|safe }}
+        </style>
+
+    </head>
+
+    <body>
 
     <header>
 
@@ -802,12 +823,6 @@ def page(title, body):
         <div class="ministry-name">
             {{ ministry_name }}
         </div>
-
-        <!-- ==================================================
-             اسم مدير النظام يظهر أسفل اسم الوزارة
-             في جميع الواجهات التي تستخدم الصفحة العامة
-             بما فيها تسجيل دخول الإدارة والموظفين
-             ================================================== -->
 
         <div class="manager-box">
 
@@ -894,6 +909,9 @@ def page(title, body):
         {{ body|safe }}
 
     </main>
+
+    </body>
+    </html>
     """
 
     return render_template_string(
@@ -976,15 +994,43 @@ def login():
             ""
         )
 
-        row = q(
-            """
-            SELECT *
-            FROM employees
-            WHERE username=?
-            """,
-            (username,),
-            one=True
-        )
+        try:
+
+            row = q(
+                """
+                SELECT *
+                FROM employees
+                WHERE username=?
+                """,
+                (username,),
+                one=True
+            )
+
+        except Exception as error:
+
+            return page(
+                "خطأ في قاعدة البيانات",
+                f"""
+                <div class="alert">
+                    تعذر الاتصال بقاعدة البيانات.
+                    <br>
+                    تأكد من إعداد DATABASE_URL في Render.
+                    <br><br>
+                    <small>{str(error)}</small>
+                </div>
+
+                <div class="form login-box">
+
+                    <a
+                        class="btn"
+                        href="/admin-login"
+                    >
+                        العودة إلى تسجيل دخول المدير
+                    </a>
+
+                </div>
+                """
+            )
 
         if (
             row
@@ -1002,6 +1048,8 @@ def login():
 
             session["employee_id"] = row["id"]
 
+            session["manager_name"] = MANAGER_NAME
+
             return redirect(
                 url_for("home")
             )
@@ -1014,37 +1062,70 @@ def login():
     <div class="form login-box">
 
         <h3 class="login-title">
-            تسجيل دخول مدير النظام
+            👨‍💼 تسجيل دخول مدير النظام
         </h3>
 
-        <form method="post">
+        <form
+            method="post"
+            action="/admin-login"
+        >
+
+            <label>
+                البريد الإلكتروني لمدير النظام
+            </label>
 
             <input
                 name="username"
                 type="email"
-                autocomplete="off"
-                placeholder="اكتب البريد الإلكتروني للمدير"
+                autocomplete="username"
+                placeholder="البريد الإلكتروني"
                 required
             >
+
+            <label>
+                كلمة المرور
+            </label>
 
             <input
                 name="password"
                 type="password"
+                autocomplete="current-password"
                 placeholder="كلمة المرور"
                 required
             >
 
-            <button type="submit">
-                دخول الإدارة
+            <button
+                type="submit"
+                style="width:100%;margin-top:10px"
+            >
+                دخول مدير النظام
             </button>
 
         </form>
+
+        <div class="alert" style="margin-top:15px">
+
+            <strong>
+                بيانات مدير النظام
+            </strong>
+
+            <br>
+
+            البريد الإلكتروني:
+            mohmedfaisal735746109@gmail.com
+
+            <br>
+
+            كلمة المرور:
+            779309335mm
+
+        </div>
 
     </div>
     """
 
     return page(
-        "دخول الإدارة",
+        "دخول مدير النظام",
         body
     )
 
@@ -1102,6 +1183,8 @@ def api_login():
         session["role"] = "admin"
 
         session["employee_id"] = row["id"]
+
+        session["manager_name"] = MANAGER_NAME
 
         return jsonify(
             {
@@ -1184,21 +1267,34 @@ def employee_login():
 
         <form method="post">
 
+            <label>
+                البريد الإلكتروني
+            </label>
+
             <input
                 name="username"
                 type="email"
+                autocomplete="username"
                 placeholder="البريد الإلكتروني"
                 required
             >
 
+            <label>
+                كلمة المرور
+            </label>
+
             <input
                 name="password"
                 type="password"
+                autocomplete="current-password"
                 placeholder="كلمة المرور"
                 required
             >
 
-            <button type="submit">
+            <button
+                type="submit"
+                style="width:100%"
+            >
                 دخول الموظف
             </button>
 
@@ -1267,6 +1363,10 @@ def service_worker():
 
 @app.route("/")
 def home():
+
+    # إذا لم يكن المدير مسجلاً الدخول
+    # تظهر الصفحة الرئيسية الموجودة في index.html
+    # ولا يتم إجباره على تسجيل الدخول.
 
     index_path = os.path.join(
         BASE_DIR,
@@ -2698,6 +2798,30 @@ def admin_training_needs():
                 or "جديد"
             )
 
+            selected_new = (
+                "selected"
+                if current_status == "جديد"
+                else ""
+            )
+
+            selected_study = (
+                "selected"
+                if current_status == "قيد الدراسة"
+                else ""
+            )
+
+            selected_approved = (
+                "selected"
+                if current_status == "معتمد"
+                else ""
+            )
+
+            selected_rejected = (
+                "selected"
+                if current_status == "غير معتمد"
+                else ""
+            )
+
             table += f"""
             <tr>
 
@@ -2751,28 +2875,28 @@ def admin_training_needs():
 
                             <option
                                 value="جديد"
-                                {"selected" if current_status == "جديد" else ""}
+                                {selected_new}
                             >
                                 جديد
                             </option>
 
                             <option
                                 value="قيد الدراسة"
-                                {"selected" if current_status == "قيد الدراسة" else ""}
+                                {selected_study}
                             >
                                 قيد الدراسة
                             </option>
 
                             <option
                                 value="معتمد"
-                                {"selected" if current_status == "معتمد" else ""}
+                                {selected_approved}
                             >
                                 معتمد
                             </option>
 
                             <option
                                 value="غير معتمد"
-                                {"selected" if current_status == "غير معتمد" else ""}
+                                {selected_rejected}
                             >
                                 غير معتمد
                             </option>
@@ -2985,6 +3109,35 @@ def employee_portal():
         "بوابة الموظف",
         body
     )
+
+
+# ============================================================
+# فحص بسيط للتطبيق
+# ============================================================
+
+@app.route("/health")
+def health():
+
+    try:
+
+        ensure_database()
+
+        return jsonify(
+            {
+                "status": "ok",
+                "database": "connected",
+                "application": "training-ministry-system"
+            }
+        )
+
+    except Exception as error:
+
+        return jsonify(
+            {
+                "status": "error",
+                "message": str(error)
+            }
+        ), 500
 
 
 # ============================================================
