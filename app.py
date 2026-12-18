@@ -60,7 +60,7 @@ ADMIN_PASSWORD = os.environ.get(
 
 
 # ============================================================
-# بيانات مدير النظام الظاهرة في الواجهة
+# بيانات مدير النظام
 # ============================================================
 
 MANAGER_NAME = "محمد فيصل محمد أحمد"
@@ -678,21 +678,6 @@ td{
     line-height:1.8 !important;
 }
 
-.dashboard-card{
-    text-align:center;
-}
-
-.dashboard-card h3{
-    color:#123b5d;
-    margin-top:0;
-}
-
-.dashboard-card .btn{
-    width:100%;
-    text-align:center;
-    margin-top:8px;
-}
-
 @media(max-width:650px){
 
     html{
@@ -994,7 +979,7 @@ def login():
     if session.get("role") == "admin":
 
         return redirect(
-            url_for("admin_dashboard")
+            url_for("home")
         )
 
     if request.method == "POST":
@@ -1002,7 +987,7 @@ def login():
         username = request.form.get(
             "username",
             ""
-        ).strip().lower()
+        ).strip()
 
         password = request.form.get(
             "password",
@@ -1049,7 +1034,7 @@ def login():
 
         if (
             row
-            and username == ADMIN_EMAIL.lower()
+            and username == ADMIN_EMAIL
             and row["password_hash"]
             and check_password_hash(
                 row["password_hash"],
@@ -1118,22 +1103,11 @@ def login():
 
         </form>
 
-        <div class="alert" style="margin-top:15px">
-
-            <strong>
-                بيانات مدير النظام
-            </strong>
-
-            <br>
-
-            البريد الإلكتروني:
-            mohmedfaisal735746109@gmail.com
-
-            <br>
-
-            كلمة المرور:
-            779309335mm
-
+        <div
+            class="alert"
+            style="margin-top:15px"
+        >
+            يرجى إدخال بيانات الدخول الخاصة بمدير النظام.
         </div>
 
     </div>
@@ -1141,191 +1115,6 @@ def login():
 
     return page(
         "دخول مدير النظام",
-        body
-    )
-
-
-# ============================================================
-# لوحة تحكم مدير النظام
-# ============================================================
-
-@app.route("/admin-dashboard")
-@admin_required
-def admin_dashboard():
-
-    employee_count = q(
-        """
-        SELECT COUNT(*) AS total
-        FROM employees
-        WHERE username <> ?
-        AND username <> ?
-        """,
-        (
-            "admin",
-            ADMIN_EMAIL
-        ),
-        one=True
-    )
-
-    course_count = q(
-        """
-        SELECT COUNT(*) AS total
-        FROM courses
-        """,
-        one=True
-    )
-
-    attendance_count = q(
-        """
-        SELECT COUNT(*) AS total
-        FROM attendance
-        """,
-        one=True
-    )
-
-    needs_count = q(
-        """
-        SELECT COUNT(*) AS total
-        FROM training_needs
-        """,
-        one=True
-    )
-
-    employees_total = employee_count["total"] if employee_count else 0
-    courses_total = course_count["total"] if course_count else 0
-    attendance_total = attendance_count["total"] if attendance_count else 0
-    needs_total = needs_count["total"] if needs_count else 0
-
-    body = f"""
-    <div class="card">
-
-        <h3>
-            مرحباً بكم في لوحة تحكم مدير النظام
-        </h3>
-
-        <p>
-            مدير النظام: <strong>{MANAGER_NAME}</strong>
-        </p>
-
-        <p>
-            المسمى الوظيفي: <strong>{MANAGER_JOB}</strong>
-        </p>
-
-    </div>
-
-    <div class="grid">
-
-        <div class="card dashboard-card">
-
-            <div class="big">
-                {employees_total}
-            </div>
-
-            <h3>
-                الموظفون
-            </h3>
-
-            <a
-                class="btn"
-                href="/employees"
-            >
-                إدارة الموظفين
-            </a>
-
-        </div>
-
-        <div class="card dashboard-card">
-
-            <div class="big">
-                {courses_total}
-            </div>
-
-            <h3>
-                الدورات التدريبية
-            </h3>
-
-            <a
-                class="btn"
-                href="/courses"
-            >
-                إدارة الدورات
-            </a>
-
-        </div>
-
-        <div class="card dashboard-card">
-
-            <div class="big">
-                {attendance_total}
-            </div>
-
-            <h3>
-                سجلات الحضور
-            </h3>
-
-            <a
-                class="btn"
-                href="/attendance"
-            >
-                إدارة الحضور
-            </a>
-
-        </div>
-
-        <div class="card dashboard-card">
-
-            <div class="big">
-                {needs_total}
-            </div>
-
-            <h3>
-                طلبات الاحتياج التدريبي
-            </h3>
-
-            <a
-                class="btn"
-                href="/training-needs/admin"
-            >
-                مراجعة الاحتياجات
-            </a>
-
-        </div>
-
-        <div class="card dashboard-card">
-
-            <h3>
-                التعاميم والتواصل
-            </h3>
-
-            <a
-                class="btn"
-                href="/messages"
-            >
-                إدارة التعاميم
-            </a>
-
-        </div>
-
-        <div class="card dashboard-card">
-
-            <h3>
-                بوابة الموظفين
-            </h3>
-
-            <a
-                class="btn"
-                href="/employee-login"
-            >
-                تسجيل دخول الموظفين
-            </a>
-
-        </div>
-
-    </div>
-    """
-
-    return page(
-        "لوحة تحكم مدير النظام",
         body
     )
 
@@ -1349,7 +1138,7 @@ def api_login():
             "username",
             ""
         )
-    ).strip().lower()
+    ).strip()
 
     password = str(
         data.get(
@@ -1370,7 +1159,7 @@ def api_login():
 
     if (
         row
-        and username == ADMIN_EMAIL.lower()
+        and username == ADMIN_EMAIL
         and row["password_hash"]
         and check_password_hash(
             row["password_hash"],
@@ -1389,7 +1178,7 @@ def api_login():
         return jsonify(
             {
                 "success": True,
-                "redirect": "/admin-dashboard"
+                "redirect": "/"
             }
         )
 
@@ -1416,7 +1205,7 @@ def employee_login():
         email = request.form.get(
             "username",
             ""
-        ).strip().lower()
+        ).strip()
 
         password = request.form.get(
             "password",
@@ -1436,7 +1225,7 @@ def employee_login():
         if (
             row
             and email != "admin"
-            and email != ADMIN_EMAIL.lower()
+            and email != ADMIN_EMAIL
             and row["password_hash"]
             and check_password_hash(
                 row["password_hash"],
@@ -1558,30 +1347,309 @@ def service_worker():
 
 
 # ============================================================
+# لوحة إدارة المدير
+# ============================================================
+
+@app.route("/admin-dashboard")
+@admin_required
+def admin_dashboard():
+
+    body = """
+    <section class="card">
+
+        <h2>
+            مرحباً بك في نظام إدارة التدريب والتأهيل
+        </h2>
+
+        <p>
+            لوحة الإدارة الرئيسية لوزارة التعليم العالي والبحث العلمي
+        </p>
+
+    </section>
+
+
+    <div class="grid">
+
+        <!-- الموظفون -->
+
+        <div class="card">
+
+            <div class="big">
+                👥
+            </div>
+
+            <h3>
+                الموظفون
+            </h3>
+
+            <p>
+                إدارة الموظفين وإنشاء حساباتهم.
+            </p>
+
+            <a
+                class="btn"
+                href="/employees"
+            >
+                فتح إدارة الموظفين
+            </a>
+
+        </div>
+
+
+        <!-- الدورات -->
+
+        <div class="card">
+
+            <div class="big">
+                📚
+            </div>
+
+            <h3>
+                الدورات التدريبية
+            </h3>
+
+            <p>
+                إضافة وإدارة الدورات التدريبية.
+            </p>
+
+            <a
+                class="btn"
+                href="/courses"
+            >
+                فتح الدورات
+            </a>
+
+        </div>
+
+
+        <!-- الحضور -->
+
+        <div class="card">
+
+            <div class="big">
+                📝
+            </div>
+
+            <h3>
+                الحضور والغياب
+            </h3>
+
+            <p>
+                متابعة حضور الموظفين في البرامج التدريبية.
+            </p>
+
+            <a
+                class="btn"
+                href="/attendance"
+            >
+                فتح الحضور
+            </a>
+
+        </div>
+
+
+        <!-- التعاميم -->
+
+        <div class="card">
+
+            <div class="big">
+                📢
+            </div>
+
+            <h3>
+                التعاميم والتواصل
+            </h3>
+
+            <p>
+                نشر وإدارة التعاميم والرسائل.
+            </p>
+
+            <a
+                class="btn"
+                href="/messages"
+            >
+                فتح التعاميم
+            </a>
+
+        </div>
+
+
+        <!-- الاستبانة -->
+
+        <div class="card">
+
+            <div class="big">
+                📋
+            </div>
+
+            <h3>
+                استبانة الاحتياج التدريبي
+            </h3>
+
+            <p>
+                الاطلاع على احتياجات الموظفين التدريبية
+                ومراجعة طلبات الدورات وتحديث حالتها.
+            </p>
+
+            <a
+                class="btn"
+                href="/training-needs/admin"
+            >
+                إدارة الاستبانة
+            </a>
+
+        </div>
+
+
+        <!-- مدير النظام -->
+
+        <div class="card">
+
+            <div class="big">
+                👨‍💼
+            </div>
+
+            <h3>
+                مدير النظام
+            </h3>
+
+            <p>
+                {{ manager_name }}
+            </p>
+
+            <p>
+                {{ manager_job }}
+            </p>
+
+        </div>
+
+    </div>
+    """
+
+    return render_template_string(
+        """
+        <!doctype html>
+        <html lang="ar" dir="rtl">
+
+        <head>
+
+            <meta charset="utf-8">
+
+            <meta
+                name="viewport"
+                content="width=device-width,initial-scale=1"
+            >
+
+            <title>
+                لوحة إدارة النظام
+            </title>
+
+            <style>
+                {{ css|safe }}
+            </style>
+
+        </head>
+
+        <body>
+
+        <header>
+
+            <h1>
+                نظام إدارة التدريب والتأهيل
+            </h1>
+
+            <div class="ministry-name">
+                {{ ministry_name }}
+            </div>
+
+            <div class="manager-box">
+
+                <strong>
+                    مدير النظام: {{ manager_name }}
+                </strong>
+
+                <span>
+                    {{ manager_job }}
+                </span>
+
+            </div>
+
+        </header>
+
+        <nav>
+
+            <a href="/">
+                الرئيسية
+            </a>
+
+            <a href="/employees">
+                الموظفون
+            </a>
+
+            <a href="/courses">
+                الدورات
+            </a>
+
+            <a href="/attendance">
+                الحضور
+            </a>
+
+            <a href="/messages">
+                التعاميم
+            </a>
+
+            <a href="/training-needs/admin">
+                استبانة الاحتياج التدريبي
+            </a>
+
+            <a href="/logout">
+                خروج
+            </a>
+
+        </nav>
+
+        <main>
+
+            {{ body|safe }}
+
+        </main>
+
+        </body>
+
+        </html>
+        """,
+        body=body,
+        css=CSS,
+        ministry_name=MINISTRY_NAME,
+        manager_name=MANAGER_NAME,
+        manager_job=MANAGER_JOB
+    )
+
+
+# ============================================================
 # الصفحة الرئيسية
 # ============================================================
 
 @app.route("/")
 def home():
 
-    # مدير النظام المسجل دخوله
-    # ينتقل مباشرة إلى لوحة التحكم
+    # مدير النظام بعد تسجيل الدخول
+    # ينتقل مباشرة إلى لوحة الإدارة الجميلة
     if session.get("role") == "admin":
 
         return redirect(
             url_for("admin_dashboard")
         )
 
-    # الموظف المسجل دخوله
+    # الموظف بعد تسجيل الدخول
     if session.get("role") == "employee":
 
         return redirect(
             url_for("employee_portal")
         )
 
-    # الزائر غير المسجل
-    # تظهر له الصفحة الرئيسية الموجودة في index.html
-
+    # غير مسجل الدخول:
+    # عرض واجهة الدخول الأصلية الجميلة
     index_path = os.path.join(
         BASE_DIR,
         "index.html"
@@ -1651,7 +1719,7 @@ def employees():
         username = request.form.get(
             "username",
             ""
-        ).strip().lower()
+        ).strip()
 
         password = request.form.get(
             "password",
