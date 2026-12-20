@@ -236,6 +236,18 @@ def init_db():
             """
         )
 
+        # جدول تنبيهات الدورات التدريبية الجديدة
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS notifications(
+                id SERIAL PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
         connection.commit()
 
     except Exception:
@@ -1872,6 +1884,10 @@ def employees():
                 اسم المستخدم
             </th>
 
+            <th>
+                الإجراء
+            </th>
+
         </tr>
     """
 
@@ -1898,6 +1914,26 @@ def employees():
                     {row["username"] or ""}
                 </td>
 
+                <td>
+
+                    <form
+                        method="post"
+                        action="/employees/delete/{row["id"]}"
+                        onsubmit="return confirm('هل أنت متأكد من حذف هذا الموظف؟ سيتم حذف حسابه وسجلاته المرتبطة.');"
+                        style="margin:0"
+                    >
+
+                        <button
+                            type="submit"
+                            style="background:#b42318"
+                        >
+                            حذف
+                        </button>
+
+                    </form>
+
+                </td>
+
             </tr>
             """
 
@@ -1906,7 +1942,7 @@ def employees():
         table += """
         <tr>
 
-            <td colspan="4">
+            <td colspan="5">
                 لا يوجد موظفون مسجلون حالياً.
             </td>
 
@@ -1918,6 +1954,108 @@ def employees():
     return page(
         "الموظفون",
         form + table
+    )
+
+
+# ============================================================
+# حذف موظف
+# ============================================================
+
+@app.route(
+    "/employees/delete/<int:employee_id>",
+    methods=["POST"]
+)
+@admin_required
+def delete_employee(employee_id):
+
+    employee = q(
+        """
+        SELECT id, name, username
+        FROM employees
+        WHERE id=?
+        """,
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+
+        flash(
+            "الموظف المطلوب حذفه غير موجود."
+        )
+
+        return redirect(
+            url_for("employees")
+        )
+
+    if employee["username"] in (
+        "admin",
+        ADMIN_EMAIL
+    ):
+
+        flash(
+            "لا يمكن حذف حساب مدير النظام."
+        )
+
+        return redirect(
+            url_for("employees")
+        )
+
+    connection, is_postgres = conn()
+
+    cursor = None
+
+    try:
+
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            DELETE FROM attendance
+            WHERE employee_id=%s
+            """,
+            (employee_id,)
+        )
+
+        cursor.execute(
+            """
+            DELETE FROM training_needs
+            WHERE employee_id=%s
+            """,
+            (employee_id,)
+        )
+
+        cursor.execute(
+            """
+            DELETE FROM employees
+            WHERE id=%s
+            """,
+            (employee_id,)
+        )
+
+        connection.commit()
+
+        flash(
+            f"تم حذف الموظف {employee['name']} وحسابه بنجاح."
+        )
+
+    except Exception:
+
+        connection.rollback()
+
+        flash(
+            "تعذر حذف الموظف. لم يتم إجراء الحذف."
+        )
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        connection.close()
+
+    return redirect(
+        url_for("employees")
     )
 
 
@@ -2014,8 +2152,40 @@ def courses():
                 commit=True
             )
 
+            notification_body = (
+                f"تم توفير دورة تدريبية جديدة: {title}."
+                f" المدرب: {trainer or 'غير محدد'}."
+                f" التاريخ: {start_date or 'غير محدد'}"
+                f" إلى {end_date or 'غير محدد'}."
+                f" المكان: {place or 'غير محدد'}."
+                f" عدد المقاعد: {seats}."
+            )
+
+            q(
+                """
+                INSERT INTO notifications(
+                    title,
+                    body,
+                    created_at
+                )
+                VALUES(
+                    ?,
+                    ?,
+                    ?
+                )
+                """,
+                (
+                    "📢 دورة تدريبية جديدة",
+                    notification_body,
+                    datetime.now().strftime(
+                        "%Y-%m-%d %H:%M"
+                    )
+                ),
+                commit=True
+            )
+
             flash(
-                "تمت إضافة الدورة"
+                "تمت إضافة الدورة وإشعار الموظفين بوجود دورة تدريبية جديدة."
             )
 
     rows = q(
@@ -3268,6 +3438,16 @@ def employee_portal():
         """
     )
 
+    # جلب تنبيهات الدورات التدريبية الجديدة
+    notification_rows = q(
+        """
+        SELECT *
+        FROM notifications
+        ORDER BY id DESC
+        LIMIT 10
+        """
+    )
+
     attendance_table = """
     <table>
 
@@ -3346,6 +3526,44 @@ def employee_portal():
         </div>
         """
 
+    # تنبيهات الدورات التدريبية الجديدة
+    notifications_html = ""
+
+    if notification_rows:
+
+        for notification in notification_rows:
+
+            notifications_html += f"""
+            <div
+                class="alert"
+                style="background:#eaf0f5;border-right:6px solid #123b5d;"
+            >
+
+                <strong>
+                    {notification["title"]}
+                </strong>
+
+                <br>
+
+                {notification["body"]}
+
+                <br>
+
+                <small>
+                    {notification["created_at"]}
+                </small>
+
+            </div>
+            """
+
+    else:
+
+        notifications_html = """
+        <div class="empty">
+            لا توجد دورات تدريبية جديدة حالياً.
+        </div>
+        """
+
     employee_name = employee["name"]
 
     department = (
@@ -3381,6 +3599,8 @@ def employee_portal():
 
     body = (
         profile
+        + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
+        + notifications_html
         + "<h3>الحضور</h3>"
         + attendance_table
         + "<h3>التعاميم</h3>"
