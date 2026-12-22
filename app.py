@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 from functools import wraps
+from html import escape
 
 from flask import (
     Flask,
@@ -170,6 +171,10 @@ def init_db():
 
         cursor = connection.cursor()
 
+        # ----------------------------------------------------
+        # الموظفون
+        # ----------------------------------------------------
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS employees(
@@ -183,6 +188,10 @@ def init_db():
             )
             """
         )
+
+        # ----------------------------------------------------
+        # الدورات
+        # ----------------------------------------------------
 
         cursor.execute(
             """
@@ -198,6 +207,10 @@ def init_db():
             """
         )
 
+        # ----------------------------------------------------
+        # التعاميم
+        # ----------------------------------------------------
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS messages(
@@ -208,6 +221,10 @@ def init_db():
             )
             """
         )
+
+        # ----------------------------------------------------
+        # الحضور
+        # ----------------------------------------------------
 
         cursor.execute(
             """
@@ -220,6 +237,10 @@ def init_db():
             )
             """
         )
+
+        # ----------------------------------------------------
+        # الاحتياجات التدريبية
+        # ----------------------------------------------------
 
         cursor.execute(
             """
@@ -236,7 +257,10 @@ def init_db():
             """
         )
 
-        # جدول تنبيهات الدورات التدريبية الجديدة
+        # ----------------------------------------------------
+        # تنبيهات الدورات
+        # ----------------------------------------------------
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS notifications(
@@ -248,7 +272,18 @@ def init_db():
             """
         )
 
-        # جدول تسجيل الموظفين في الدورات التدريبية
+        # إضافة employee_id للجدول القديم إن كان موجوداً
+        cursor.execute(
+            """
+            ALTER TABLE notifications
+            ADD COLUMN IF NOT EXISTS employee_id INTEGER
+            """
+        )
+
+        # ----------------------------------------------------
+        # تسجيلات الدورات
+        # ----------------------------------------------------
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS course_registrations(
@@ -258,6 +293,26 @@ def init_db():
                 registered_at TEXT NOT NULL,
                 UNIQUE(employee_id, course_id)
             )
+            """
+        )
+
+        # ----------------------------------------------------
+        # إضافة حالة التسجيل للجدول القديم
+        # ----------------------------------------------------
+
+        cursor.execute(
+            """
+            ALTER TABLE course_registrations
+            ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'قيد المراجعة'
+            """
+        )
+
+        # تحديث أي سجلات قديمة ليس لها حالة
+        cursor.execute(
+            """
+            UPDATE course_registrations
+            SET status='قيد المراجعة'
+            WHERE status IS NULL
             """
         )
 
@@ -588,8 +643,8 @@ td{
     overflow-wrap:normal;
 }
 
-/* منع تكسير كلمات الجداول على الهاتف وجعل بيانات الجدول كاملة وواضحة */
 @media(max-width:650px){
+
     table{
         min-width:760px;
         width:max-content;
@@ -719,6 +774,21 @@ td{
     line-height:1.8 !important;
 }
 
+.status-pending{
+    background:#fff2cc;
+    border-right:6px solid #d49a00;
+}
+
+.status-approved{
+    background:#e9f7ef;
+    border-right:6px solid #2f6f3e;
+}
+
+.status-rejected{
+    background:#fff1f0;
+    border-right:6px solid #b42318;
+}
+
 @media(max-width:650px){
 
     html{
@@ -809,6 +879,28 @@ td{
 
 
 # ============================================================
+# أدوات مساعدة
+# ============================================================
+
+def safe(value):
+
+    if value is None:
+        return ""
+
+    return escape(
+        str(value),
+        quote=True
+    )
+
+
+def now_text():
+
+    return datetime.now().strftime(
+        "%Y-%m-%d %H:%M"
+    )
+
+
+# ============================================================
 # الصفحة العامة
 # ============================================================
 
@@ -829,7 +921,7 @@ def page(title, body):
             message = item
 
         alerts += (
-            f"<div class='alert'>{message}</div>"
+            f"<div class='alert'>{safe(message)}</div>"
         )
 
     template = """
@@ -1057,7 +1149,7 @@ def login():
                     <br>
                     تأكد من إعداد DATABASE_URL في Render.
                     <br><br>
-                    <small>{str(error)}</small>
+                    <small>{safe(error)}</small>
                 </div>
 
                 <div class="form login-box">
@@ -1411,8 +1503,6 @@ def admin_dashboard():
 
     <div class="grid">
 
-        <!-- الموظفون -->
-
         <div class="card">
 
             <div class="big">
@@ -1436,8 +1526,6 @@ def admin_dashboard():
 
         </div>
 
-
-        <!-- الدورات -->
 
         <div class="card">
 
@@ -1463,8 +1551,6 @@ def admin_dashboard():
         </div>
 
 
-        <!-- الحضور -->
-
         <div class="card">
 
             <div class="big">
@@ -1488,8 +1574,6 @@ def admin_dashboard():
 
         </div>
 
-
-        <!-- التعاميم -->
 
         <div class="card">
 
@@ -1515,8 +1599,6 @@ def admin_dashboard():
         </div>
 
 
-        <!-- الاستبانة -->
-
         <div class="card">
 
             <div class="big">
@@ -1541,8 +1623,6 @@ def admin_dashboard():
 
         </div>
 
-
-        <!-- مدير النظام -->
 
         <div class="card">
 
@@ -1674,23 +1754,18 @@ def admin_dashboard():
 @app.route("/")
 def home():
 
-    # مدير النظام بعد تسجيل الدخول
-    # ينتقل مباشرة إلى لوحة الإدارة الجميلة
     if session.get("role") == "admin":
 
         return redirect(
             url_for("admin_dashboard")
         )
 
-    # الموظف بعد تسجيل الدخول
     if session.get("role") == "employee":
 
         return redirect(
             url_for("employee_portal")
         )
 
-    # غير مسجل الدخول:
-    # عرض واجهة الدخول الأصلية الجميلة
     index_path = os.path.join(
         BASE_DIR,
         "index.html"
@@ -1928,19 +2003,19 @@ def employees():
             <tr>
 
                 <td>
-                    {row["name"]}
+                    {safe(row["name"])}
                 </td>
 
                 <td>
-                    {row["department"] or ""}
+                    {safe(row["department"] or "")}
                 </td>
 
                 <td>
-                    {row["job"] or ""}
+                    {safe(row["job"] or "")}
                 </td>
 
                 <td>
-                    {row["username"] or ""}
+                    {safe(row["username"] or "")}
                 </td>
 
                 <td>
@@ -2064,6 +2139,14 @@ def delete_employee(employee_id):
 
         cursor.execute(
             """
+            DELETE FROM notifications
+            WHERE employee_id=%s
+            """,
+            (employee_id,)
+        )
+
+        cursor.execute(
+            """
             DELETE FROM employees
             WHERE id=%s
             """,
@@ -2151,6 +2234,9 @@ def courses():
 
             seats = 0
 
+        if seats < 0:
+            seats = 0
+
         if not title:
 
             flash(
@@ -2203,20 +2289,20 @@ def courses():
                 INSERT INTO notifications(
                     title,
                     body,
-                    created_at
+                    created_at,
+                    employee_id
                 )
                 VALUES(
                     ?,
                     ?,
-                    ?
+                    ?,
+                    NULL
                 )
                 """,
                 (
                     "📢 دورة تدريبية جديدة",
                     notification_body,
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
+                    now_text()
                 ),
                 commit=True
             )
@@ -2237,7 +2323,14 @@ def courses():
                 SELECT COUNT(*)
                 FROM course_registrations cr
                 WHERE cr.course_id=c.id
-            ) AS registered_count
+                AND cr.status='مقبول'
+            ) AS registered_count,
+            (
+                SELECT COUNT(*)
+                FROM course_registrations cr2
+                WHERE cr2.course_id=c.id
+                AND cr2.status='قيد المراجعة'
+            ) AS pending_count
         FROM courses c
         ORDER BY c.id DESC
         """
@@ -2318,7 +2411,8 @@ def courses():
                 <th>النهاية</th>
                 <th>المكان</th>
                 <th>المقاعد</th>
-                <th>المسجلون</th>
+                <th>المقبولون</th>
+                <th>طلبات قيد المراجعة</th>
                 <th>الإجراءات</th>
             </tr>
     """
@@ -2331,23 +2425,23 @@ def courses():
             <tr>
 
                 <td>
-                    {row["title"]}
+                    {safe(row["title"])}
                 </td>
 
                 <td>
-                    {row["trainer"] or ""}
+                    {safe(row["trainer"] or "")}
                 </td>
 
                 <td>
-                    {row["start_date"] or ""}
+                    {safe(row["start_date"] or "")}
                 </td>
 
                 <td>
-                    {row["end_date"] or ""}
+                    {safe(row["end_date"] or "")}
                 </td>
 
                 <td>
-                    {row["place"] or ""}
+                    {safe(row["place"] or "")}
                 </td>
 
                 <td>
@@ -2356,6 +2450,10 @@ def courses():
 
                 <td>
                     {row["registered_count"] or 0}
+                </td>
+
+                <td>
+                    {row["pending_count"] or 0}
                 </td>
 
                 <td>
@@ -2376,7 +2474,7 @@ def courses():
                                 white-space:nowrap;
                             "
                         >
-                            👥 المسجلون
+                            👥 طلبات التسجيل
                         </a>
 
                         <a
@@ -2393,7 +2491,7 @@ def courses():
                         <form
                             method="post"
                             action="/courses/delete/{row["id"]}"
-                            onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟ سيتم حذف سجلات الحضور المرتبطة بها أيضاً.');"
+                            onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟ سيتم حذف سجلات الحضور وتسجيلات الموظفين المرتبطة بها أيضاً.');"
                             style="margin:0"
                         >
 
@@ -2421,7 +2519,7 @@ def courses():
         table += """
         <tr>
 
-            <td colspan="8">
+            <td colspan="9">
                 لا توجد دورات مسجلة حالياً.
             </td>
 
@@ -2515,6 +2613,9 @@ def edit_course(course_id):
 
             seats = 0
 
+        if seats < 0:
+            seats = 0
+
         if not title:
 
             flash(
@@ -2575,7 +2676,7 @@ def edit_course(course_id):
 
             <input
                 name="title"
-                value="{course["title"] or ""}"
+                value="{safe(course["title"] or "")}"
                 required
             >
 
@@ -2585,7 +2686,7 @@ def edit_course(course_id):
 
             <input
                 name="trainer"
-                value="{course["trainer"] or ""}"
+                value="{safe(course["trainer"] or "")}"
             >
 
             <label>
@@ -2595,7 +2696,7 @@ def edit_course(course_id):
             <input
                 type="date"
                 name="start"
-                value="{course["start_date"] or ""}"
+                value="{safe(course["start_date"] or "")}"
             >
 
             <label>
@@ -2605,7 +2706,7 @@ def edit_course(course_id):
             <input
                 type="date"
                 name="end"
-                value="{course["end_date"] or ""}"
+                value="{safe(course["end_date"] or "")}"
             >
 
             <label>
@@ -2614,7 +2715,7 @@ def edit_course(course_id):
 
             <input
                 name="place"
-                value="{course["place"] or ""}"
+                value="{safe(course["place"] or "")}"
             >
 
             <label>
@@ -2693,7 +2794,6 @@ def delete_course(course_id):
 
         cursor = connection.cursor()
 
-        # حذف تسجيلات الموظفين المرتبطة بالدورة
         cursor.execute(
             """
             DELETE FROM course_registrations
@@ -2702,7 +2802,6 @@ def delete_course(course_id):
             (course_id,)
         )
 
-        # حذف سجلات الحضور المرتبطة بالدورة
         cursor.execute(
             """
             DELETE FROM attendance
@@ -2711,7 +2810,6 @@ def delete_course(course_id):
             (course_id,)
         )
 
-        # حذف الدورة
         cursor.execute(
             """
             DELETE FROM courses
@@ -2747,7 +2845,7 @@ def delete_course(course_id):
 
 
 # ============================================================
-# عرض الموظفين المسجلين في الدورة
+# عرض طلبات التسجيل في الدورة
 # ============================================================
 
 @app.route(
@@ -2781,6 +2879,7 @@ def course_registrations(course_id):
         SELECT
             cr.id,
             cr.registered_at,
+            cr.status,
             e.name,
             e.department,
             e.job,
@@ -2795,19 +2894,50 @@ def course_registrations(course_id):
         (course_id,)
     )
 
-    table = """
+    approved_count = sum(
+        1
+        for row in rows
+        if (row["status"] or "قيد المراجعة") == "مقبول"
+    )
+
+    pending_count = sum(
+        1
+        for row in rows
+        if (row["status"] or "قيد المراجعة") == "قيد المراجعة"
+    )
+
+    rejected_count = sum(
+        1
+        for row in rows
+        if (row["status"] or "قيد المراجعة") == "مرفوض"
+    )
+
+    table = f"""
     <div class="card">
 
         <h3>
-            👥 الموظفون المسجلون في الدورة
+            👥 طلبات التسجيل في الدورة
         </h3>
 
         <p>
-            الدورة: <strong>COURSE_TITLE</strong>
+            الدورة:
+            <strong>{safe(course["title"])}</strong>
         </p>
 
         <p>
-            عدد المسجلين: <strong>REGISTERED_COUNT</strong>
+            عدد المقاعد:
+            <strong>{course["seats"] or 0}</strong>
+        </p>
+
+        <p>
+            المقبولون:
+            <strong>{approved_count}</strong>
+            |
+            قيد المراجعة:
+            <strong>{pending_count}</strong>
+            |
+            المرفوضون:
+            <strong>{rejected_count}</strong>
         </p>
 
     </div>
@@ -2821,13 +2951,103 @@ def course_registrations(course_id):
             <th>المسمى الوظيفي</th>
             <th>الهاتف</th>
             <th>البريد الإلكتروني</th>
-            <th>تاريخ التسجيل</th>
+            <th>تاريخ الطلب</th>
+            <th>الحالة</th>
+            <th>الإجراء</th>
         </tr>
     """
 
     if rows:
 
         for index, row in enumerate(rows, 1):
+
+            status = (
+                row["status"]
+                or "قيد المراجعة"
+            )
+
+            if status == "مقبول":
+                status_class = "status-approved"
+
+            elif status == "مرفوض":
+                status_class = "status-rejected"
+
+            else:
+                status_class = "status-pending"
+
+            actions = ""
+
+            if status == "قيد المراجعة":
+
+                actions = f"""
+                <div
+                    style="
+                        display:flex;
+                        gap:8px;
+                        flex-wrap:wrap;
+                    "
+                >
+
+                    <form
+                        method="post"
+                        action="/courses/registrations/status/{row["id"]}"
+                        style="margin:0"
+                    >
+
+                        <input
+                            type="hidden"
+                            name="status"
+                            value="مقبول"
+                        >
+
+                        <button
+                            type="submit"
+                            style="background:#2f6f3e;"
+                        >
+                            ✅ موافقة
+                        </button>
+
+                    </form>
+
+                    <form
+                        method="post"
+                        action="/courses/registrations/status/{row["id"]}"
+                        style="margin:0"
+                    >
+
+                        <input
+                            type="hidden"
+                            name="status"
+                            value="مرفوض"
+                        >
+
+                        <button
+                            type="submit"
+                            style="background:#b42318;"
+                        >
+                            ❌ رفض
+                        </button>
+
+                    </form>
+
+                </div>
+                """
+
+            elif status == "مقبول":
+
+                actions = """
+                <span>
+                    تم قبول التسجيل
+                </span>
+                """
+
+            else:
+
+                actions = """
+                <span>
+                    تم رفض التسجيل
+                </span>
+                """
 
             table += f"""
             <tr>
@@ -2837,27 +3057,42 @@ def course_registrations(course_id):
                 </td>
 
                 <td>
-                    {row["name"]}
+                    {safe(row["name"])}
                 </td>
 
                 <td>
-                    {row["department"] or ""}
+                    {safe(row["department"] or "")}
                 </td>
 
                 <td>
-                    {row["job"] or ""}
+                    {safe(row["job"] or "")}
                 </td>
 
                 <td>
-                    {row["phone"] or ""}
+                    {safe(row["phone"] or "")}
                 </td>
 
                 <td>
-                    {row["username"] or ""}
+                    {safe(row["username"] or "")}
                 </td>
 
                 <td>
-                    {row["registered_at"]}
+                    {safe(row["registered_at"])}
+                </td>
+
+                <td>
+
+                    <div
+                        class="alert {status_class}"
+                        style="margin:0;"
+                    >
+                        {safe(status)}
+                    </div>
+
+                </td>
+
+                <td>
+                    {actions}
                 </td>
 
             </tr>
@@ -2868,8 +3103,8 @@ def course_registrations(course_id):
         table += """
         <tr>
 
-            <td colspan="7">
-                لا يوجد موظفون مسجلون في هذه الدورة حتى الآن.
+            <td colspan="9">
+                لا يوجد موظفون قدموا طلبات تسجيل في هذه الدورة حتى الآن.
             </td>
 
         </tr>
@@ -2877,18 +3112,8 @@ def course_registrations(course_id):
 
     table += "</table>"
 
-    course_title = course["title"] or ""
-
-    table = table.replace(
-        "COURSE_TITLE",
-        course_title
-    ).replace(
-        "REGISTERED_COUNT",
-        str(len(rows))
-    )
-
     return page(
-        "الموظفون المسجلون في الدورة",
+        "طلبات التسجيل في الدورة",
         table
         + """
         <a
@@ -2899,6 +3124,209 @@ def course_registrations(course_id):
             ↩️ العودة إلى الدورات
         </a>
         """
+    )
+
+
+# ============================================================
+# الموافقة أو رفض طلب التسجيل
+# ============================================================
+
+@app.route(
+    "/courses/registrations/status/<int:registration_id>",
+    methods=["POST"]
+)
+@admin_required
+def update_registration_status(registration_id):
+
+    new_status = request.form.get(
+        "status",
+        ""
+    ).strip()
+
+    if new_status not in (
+        "مقبول",
+        "مرفوض"
+    ):
+
+        flash(
+            "حالة التسجيل غير صحيحة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    registration = q(
+        """
+        SELECT
+            cr.*,
+            c.title AS course_title,
+            c.seats AS seats,
+            e.name AS employee_name,
+            e.id AS employee_id
+        FROM course_registrations cr
+        JOIN courses c
+            ON c.id=cr.course_id
+        JOIN employees e
+            ON e.id=cr.employee_id
+        WHERE cr.id=?
+        """,
+        (registration_id,),
+        one=True
+    )
+
+    if not registration:
+
+        flash(
+            "طلب التسجيل المطلوب غير موجود."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    current_status = (
+        registration["status"]
+        or "قيد المراجعة"
+    )
+
+    if current_status != "قيد المراجعة":
+
+        flash(
+            f"تمت معالجة طلب الموظف مسبقاً وحالته الحالية: {current_status}."
+        )
+
+        return redirect(
+            url_for(
+                "course_registrations",
+                course_id=registration["course_id"]
+            )
+        )
+
+    # --------------------------------------------------------
+    # عند الموافقة: التأكد من عدم امتلاء المقاعد
+    # --------------------------------------------------------
+
+    if new_status == "مقبول":
+
+        seats = int(
+            registration["seats"]
+            or 0
+        )
+
+        if seats > 0:
+
+            count_row = q(
+                """
+                SELECT COUNT(*) AS total
+                FROM course_registrations
+                WHERE course_id=?
+                AND status='مقبول'
+                """,
+                (
+                    registration["course_id"],
+                ),
+                one=True
+            )
+
+            approved_count = int(
+                count_row["total"]
+                or 0
+            )
+
+            if approved_count >= seats:
+
+                flash(
+                    "لا يمكن الموافقة على هذا الطلب لأن عدد المقاعد المحددة للدورة مكتمل."
+                )
+
+                return redirect(
+                    url_for(
+                        "course_registrations",
+                        course_id=registration["course_id"]
+                    )
+                )
+
+    # --------------------------------------------------------
+    # تحديث حالة الطلب
+    # --------------------------------------------------------
+
+    q(
+        """
+        UPDATE course_registrations
+        SET status=?
+        WHERE id=?
+        """,
+        (
+            new_status,
+            registration_id
+        ),
+        commit=True
+    )
+
+    # --------------------------------------------------------
+    # إشعار الموظف
+    # --------------------------------------------------------
+
+    if new_status == "مقبول":
+
+        notification_title = (
+            "✅ تم قبول تسجيلك في الدورة"
+        )
+
+        notification_body = (
+            f"تمت الموافقة على تسجيلك في دورة "
+            f"«{registration['course_title']}»."
+        )
+
+        flash(
+            f"تم قبول تسجيل {registration['employee_name']} في الدورة."
+        )
+
+    else:
+
+        notification_title = (
+            "❌ تم رفض تسجيلك في الدورة"
+        )
+
+        notification_body = (
+            f"تم رفض طلب تسجيلك في دورة "
+            f"«{registration['course_title']}»."
+        )
+
+        flash(
+            f"تم رفض تسجيل {registration['employee_name']} في الدورة."
+        )
+
+    q(
+        """
+        INSERT INTO notifications(
+            title,
+            body,
+            created_at,
+            employee_id
+        )
+        VALUES(
+            ?,
+            ?,
+            ?,
+            ?
+        )
+        """,
+        (
+            notification_title,
+            notification_body,
+            now_text(),
+            registration["employee_id"]
+        ),
+        commit=True
+    )
+
+    return redirect(
+        url_for(
+            "course_registrations",
+            course_id=registration["course_id"]
+        )
     )
 
 
@@ -2937,26 +3365,61 @@ def register_course(course_id):
 
     existing = q(
         """
-        SELECT id
+        SELECT *
         FROM course_registrations
         WHERE employee_id=?
         AND course_id=?
         """,
-        (employee_id, course_id),
+        (
+            employee_id,
+            course_id
+        ),
         one=True
     )
 
     if existing:
 
-        flash(
-            "أنت مسجل بالفعل في هذه الدورة."
+        existing_status = (
+            existing["status"]
+            or "قيد المراجعة"
         )
+
+        if existing_status == "مقبول":
+
+            flash(
+                "تمت الموافقة على تسجيلك في هذه الدورة بالفعل."
+            )
+
+        elif existing_status == "قيد المراجعة":
+
+            flash(
+                "تم إرسال طلب التسجيل للمدير للموافقة أو الرفض."
+            )
+
+        elif existing_status == "مرفوض":
+
+            flash(
+                "تم رفض طلب تسجيلك في هذه الدورة."
+            )
+
+        else:
+
+            flash(
+                "لديك طلب تسجيل سابق في هذه الدورة."
+            )
 
         return redirect(
             url_for("employee_portal")
         )
 
-    seats = course["seats"] or 0
+    # --------------------------------------------------------
+    # المقاعد هنا تتحقق من المقبولين فقط
+    # --------------------------------------------------------
+
+    seats = int(
+        course["seats"]
+        or 0
+    )
 
     if seats > 0:
 
@@ -2965,24 +3428,30 @@ def register_course(course_id):
             SELECT COUNT(*) AS total
             FROM course_registrations
             WHERE course_id=?
+            AND status='مقبول'
             """,
             (course_id,),
             one=True
         )
 
-        registered_count = int(
-            count_row["total"] or 0
+        approved_count = int(
+            count_row["total"]
+            or 0
         )
 
-        if registered_count >= seats:
+        if approved_count >= seats:
 
             flash(
-                "عذراً، اكتمل عدد المقاعد المتاحة لهذه الدورة."
+                "عدد المقاعد في الدورة مكتمل، نتمنى لك التوفيق في دورة أخرى."
             )
 
             return redirect(
                 url_for("employee_portal")
             )
+
+    # --------------------------------------------------------
+    # إنشاء طلب تسجيل قيد المراجعة
+    # --------------------------------------------------------
 
     try:
 
@@ -2991,9 +3460,11 @@ def register_course(course_id):
             INSERT INTO course_registrations(
                 employee_id,
                 course_id,
-                registered_at
+                registered_at,
+                status
             )
             VALUES(
+                ?,
                 ?,
                 ?,
                 ?
@@ -3002,21 +3473,20 @@ def register_course(course_id):
             (
                 employee_id,
                 course_id,
-                datetime.now().strftime(
-                    "%Y-%m-%d %H:%M"
-                )
+                now_text(),
+                "قيد المراجعة"
             ),
             commit=True
         )
 
         flash(
-            f"تم تسجيلك في دورة «{course['title']}» بنجاح."
+            "تم إرسال طلب التسجيل للمدير للموافقة أو الرفض لتسجيلك في الدورة."
         )
 
     except Exception:
 
         flash(
-            "تعذر تسجيلك في الدورة. ربما تم التسجيل فيها مسبقاً."
+            "تعذر إرسال طلب التسجيل. ربما تم إرسال الطلب مسبقاً."
         )
 
     return redirect(
@@ -3059,12 +3529,15 @@ def unregister_course(course_id):
 
     existing = q(
         """
-        SELECT id
+        SELECT id, status
         FROM course_registrations
         WHERE employee_id=?
         AND course_id=?
         """,
-        (employee_id, course_id),
+        (
+            employee_id,
+            course_id
+        ),
         one=True
     )
 
@@ -3084,7 +3557,10 @@ def unregister_course(course_id):
         WHERE employee_id=?
         AND course_id=?
         """,
-        (employee_id, course_id),
+        (
+            employee_id,
+            course_id
+        ),
         commit=True
     )
 
@@ -3206,7 +3682,7 @@ def attendance():
 
         employee_options += f"""
         <option value="{employee["id"]}">
-            {employee["name"]}
+            {safe(employee["name"])}
         </option>
         """
 
@@ -3216,7 +3692,7 @@ def attendance():
 
         course_options += f"""
         <option value="{course["id"]}">
-            {course["title"]}
+            {safe(course["title"])}
         </option>
         """
 
@@ -3291,19 +3767,19 @@ def attendance():
             <tr>
 
                 <td>
-                    {row["employee"]}
+                    {safe(row["employee"])}
                 </td>
 
                 <td>
-                    {row["course"]}
+                    {safe(row["course"])}
                 </td>
 
                 <td>
-                    {row["status"]}
+                    {safe(row["status"])}
                 </td>
 
                 <td>
-                    {row["date"]}
+                    {safe(row["date"])}
                 </td>
 
             </tr>
@@ -3376,9 +3852,7 @@ def messages():
                 (
                     title,
                     body,
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
+                    now_text()
                 ),
                 commit=True
             )
@@ -3432,15 +3906,15 @@ def messages():
             <div class="card">
 
                 <h3>
-                    {row["title"]}
+                    {safe(row["title"])}
                 </h3>
 
                 <p>
-                    {row["body"]}
+                    {safe(row["body"])}
                 </p>
 
                 <small>
-                    {row["created_at"]}
+                    {safe(row["created_at"])}
                 </small>
 
             </div>
@@ -3565,9 +4039,7 @@ def training_needs():
                     reason,
                     note,
                     "جديد",
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
+                    now_text()
                 ),
                 commit=True
             )
@@ -3873,27 +4345,27 @@ def training_needs():
             <tr>
 
                 <td>
-                    {row["course_name"]}
+                    {safe(row["course_name"])}
                 </td>
 
                 <td>
-                    {row["priority"] or ""}
+                    {safe(row["priority"] or "")}
                 </td>
 
                 <td>
-                    {row["reason"] or ""}
+                    {safe(row["reason"] or "")}
                 </td>
 
                 <td>
-                    {row["notes"] or ""}
+                    {safe(row["notes"] or "")}
                 </td>
 
                 <td>
-                    {row["status"] or "جديد"}
+                    {safe(row["status"] or "جديد")}
                 </td>
 
                 <td>
-                    {row["created_at"]}
+                    {safe(row["created_at"])}
                 </td>
 
             </tr>
@@ -4065,39 +4537,39 @@ def admin_training_needs():
             <tr>
 
                 <td>
-                    {row["employee"]}
+                    {safe(row["employee"])}
                 </td>
 
                 <td>
-                    {row["department"] or ""}
+                    {safe(row["department"] or "")}
                 </td>
 
                 <td>
-                    {row["job"] or ""}
+                    {safe(row["job"] or "")}
                 </td>
 
                 <td>
-                    {row["course_name"]}
+                    {safe(row["course_name"])}
                 </td>
 
                 <td>
-                    {row["priority"] or ""}
+                    {safe(row["priority"] or "")}
                 </td>
 
                 <td>
-                    {row["reason"] or ""}
+                    {safe(row["reason"] or "")}
                 </td>
 
                 <td>
-                    {row["notes"] or ""}
+                    {safe(row["notes"] or "")}
                 </td>
 
                 <td>
-                    {current_status}
+                    {safe(current_status)}
                 </td>
 
                 <td>
-                    {row["created_at"]}
+                    {safe(row["created_at"])}
                 </td>
 
                 <td>
@@ -4203,6 +4675,10 @@ def employee_portal():
             url_for("employee_login")
         )
 
+    # --------------------------------------------------------
+    # الحضور
+    # --------------------------------------------------------
+
     attendance_rows = q(
         """
         SELECT
@@ -4217,6 +4693,10 @@ def employee_portal():
         (employee_id,)
     )
 
+    # --------------------------------------------------------
+    # التعاميم
+    # --------------------------------------------------------
+
     message_rows = q(
         """
         SELECT *
@@ -4225,37 +4705,63 @@ def employee_portal():
         """
     )
 
-    # جلب تنبيهات الدورات التدريبية الجديدة
+    # --------------------------------------------------------
+    # تنبيهات الدورات
+    # تشمل التنبيهات العامة وتنبيهات هذا الموظف
+    # --------------------------------------------------------
+
     notification_rows = q(
         """
         SELECT *
         FROM notifications
+        WHERE employee_id IS NULL
+        OR employee_id=?
         ORDER BY id DESC
-        LIMIT 10
-        """
+        LIMIT 20
+        """,
+        (employee_id,)
     )
 
-    # جلب الدورات التدريبية المتاحة للموظف وحالة تسجيله فيها
+    # --------------------------------------------------------
+    # الدورات وحالة التسجيل
+    # --------------------------------------------------------
+
     course_rows = q(
         """
         SELECT
             c.*,
+
             (
                 SELECT COUNT(*)
                 FROM course_registrations cr_count
                 WHERE cr_count.course_id=c.id
+                AND cr_count.status='مقبول'
             ) AS registered_count,
-            EXISTS(
-                SELECT 1
+
+            (
+                SELECT COUNT(*)
+                FROM course_registrations cr_pending
+                WHERE cr_pending.course_id=c.id
+                AND cr_pending.status='قيد المراجعة'
+            ) AS pending_count,
+
+            (
+                SELECT cr_exists.status
                 FROM course_registrations cr_exists
                 WHERE cr_exists.course_id=c.id
                 AND cr_exists.employee_id=?
-            ) AS is_registered
+                LIMIT 1
+            ) AS registration_status
+
         FROM courses c
         ORDER BY c.id DESC
         """,
         (employee_id,)
     )
+
+    # --------------------------------------------------------
+    # جدول الحضور
+    # --------------------------------------------------------
 
     attendance_table = """
     <table>
@@ -4275,15 +4781,15 @@ def employee_portal():
             <tr>
 
                 <td>
-                    {row["course"]}
+                    {safe(row["course"])}
                 </td>
 
                 <td>
-                    {row["status"]}
+                    {safe(row["status"])}
                 </td>
 
                 <td>
-                    {row["date"]}
+                    {safe(row["date"])}
                 </td>
 
             </tr>
@@ -4303,6 +4809,10 @@ def employee_portal():
 
     attendance_table += "</table>"
 
+    # --------------------------------------------------------
+    # التعاميم
+    # --------------------------------------------------------
+
     messages_html = ""
 
     if message_rows:
@@ -4313,15 +4823,15 @@ def employee_portal():
             <div class="card">
 
                 <h3>
-                    {message["title"]}
+                    {safe(message["title"])}
                 </h3>
 
                 <p>
-                    {message["body"]}
+                    {safe(message["body"])}
                 </p>
 
                 <small>
-                    {message["created_at"]}
+                    {safe(message["created_at"])}
                 </small>
 
             </div>
@@ -4335,7 +4845,10 @@ def employee_portal():
         </div>
         """
 
-    # تنبيهات الدورات التدريبية الجديدة
+    # --------------------------------------------------------
+    # تنبيهات الدورات
+    # --------------------------------------------------------
+
     notifications_html = ""
 
     if notification_rows:
@@ -4345,21 +4858,24 @@ def employee_portal():
             notifications_html += f"""
             <div
                 class="alert"
-                style="background:#eaf0f5;border-right:6px solid #123b5d;"
+                style="
+                    background:#eaf0f5;
+                    border-right:6px solid #123b5d;
+                "
             >
 
                 <strong>
-                    {notification["title"]}
+                    {safe(notification["title"])}
                 </strong>
 
                 <br>
 
-                {notification["body"]}
+                {safe(notification["body"])}
 
                 <br>
 
                 <small>
-                    {notification["created_at"]}
+                    {safe(notification["created_at"])}
                 </small>
 
             </div>
@@ -4373,15 +4889,22 @@ def employee_portal():
         </div>
         """
 
-    # الدورات التدريبية والتسجيل فيها
+    # --------------------------------------------------------
+    # الدورات والتسجيل
+    # --------------------------------------------------------
+
     courses_html = """
-    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
+    <h3>
+        📚 الدورات التدريبية المتاحة والتسجيل
+    </h3>
 
     <div class="card">
+
         <p>
-            يمكنك الاطلاع على بيانات كل دورة ثم التسجيل فيها مباشرة.
-            بعد التسجيل ستظهر لك حالة التسجيل ويمكنك إلغاء التسجيل عند الحاجة.
+            يمكنك الاطلاع على بيانات كل دورة ثم إرسال طلب التسجيل.
+            بعد إرسال الطلب سيقوم المدير بمراجعته والموافقة أو الرفض.
         </p>
+
     </div>
     """
 
@@ -4390,49 +4913,86 @@ def employee_portal():
         for course in course_rows:
 
             registered_count = int(
-                course["registered_count"] or 0
+                course["registered_count"]
+                or 0
+            )
+
+            pending_count = int(
+                course["pending_count"]
+                or 0
             )
 
             seats = int(
-                course["seats"] or 0
+                course["seats"]
+                or 0
             )
 
-            is_registered = bool(
-                course["is_registered"]
+            registration_status = (
+                course["registration_status"]
+                or ""
             )
 
-            if is_registered:
+            # ------------------------------------------------
+            # حالة الموظف
+            # ------------------------------------------------
 
-                action_html = f"""
+            if registration_status == "مقبول":
+
+                action_html = """
                 <div
-                    class="alert"
-                    style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
+                    class="alert status-approved"
                 >
-                    ✅ أنت مسجل في هذه الدورة.
+                    ✅ تمت الموافقة على تسجيلك في هذه الدورة.
                 </div>
 
                 <form
                     method="post"
-                    action="/courses/unregister/{course["id"]}"
+                    action="/courses/unregister/COURSE_ID"
                     onsubmit="return confirm('هل أنت متأكد من إلغاء تسجيلك في هذه الدورة؟');"
                 >
+
                     <button
                         type="submit"
                         style="background:#b42318;"
                     >
                         إلغاء التسجيل
                     </button>
+
                 </form>
+                """
+
+                action_html = action_html.replace(
+                    "COURSE_ID",
+                    str(course["id"])
+                )
+
+            elif registration_status == "قيد المراجعة":
+
+                action_html = """
+                <div
+                    class="alert status-pending"
+                >
+                    ⏳ تم إرسال طلب التسجيل للمدير للموافقة أو الرفض لتسجيلك في الدورة.
+                </div>
+                """
+
+            elif registration_status == "مرفوض":
+
+                action_html = """
+                <div
+                    class="alert status-rejected"
+                >
+                    ❌ تم رفض طلب تسجيلك في هذه الدورة.
+                </div>
                 """
 
             elif seats > 0 and registered_count >= seats:
 
                 action_html = """
                 <div
-                    class="alert"
-                    style="background:#fff1f0;border-right:6px solid #b42318;"
+                    class="alert status-rejected"
                 >
-                    ❌ اكتمل عدد المقاعد المتاحة.
+                    ❌ عدد المقاعد في الدورة مكتمل، نتمنى لك التوفيق في دورة أخرى.
                 </div>
                 """
 
@@ -4443,12 +5003,14 @@ def employee_portal():
                     method="post"
                     action="/courses/register/{course["id"]}"
                 >
+
                     <button
                         type="submit"
                         style="background:#2f6f3e;"
                     >
-                        📝 التسجيل في الدورة
+                        📝 تسجيل في الدورة
                     </button>
+
                 </form>
                 """
 
@@ -4462,25 +5024,42 @@ def employee_portal():
             <div class="card">
 
                 <h3>
-                    {course["title"]}
+                    {safe(course["title"])}
                 </h3>
 
                 <p>
-                    <strong>المدرب:</strong> {course["trainer"] or "غير محدد"}
+                    <strong>المدرب:</strong>
+                    {safe(course["trainer"] or "غير محدد")}
                 </p>
 
                 <p>
-                    <strong>تاريخ البداية:</strong> {course["start_date"] or "غير محدد"}
+                    <strong>تاريخ البداية:</strong>
+                    {safe(course["start_date"] or "غير محدد")}
+
                     <br>
-                    <strong>تاريخ النهاية:</strong> {course["end_date"] or "غير محدد"}
+
+                    <strong>تاريخ النهاية:</strong>
+                    {safe(course["end_date"] or "غير محدد")}
                 </p>
 
                 <p>
-                    <strong>المكان:</strong> {course["place"] or "غير محدد"}
+                    <strong>المكان:</strong>
+                    {safe(course["place"] or "غير محدد")}
+
                     <br>
-                    <strong>عدد المقاعد:</strong> {seats_text}
+
+                    <strong>عدد المقاعد:</strong>
+                    {seats_text}
+
                     <br>
-                    <strong>عدد المسجلين:</strong> {registered_count}
+
+                    <strong>المقبولون:</strong>
+                    {registered_count}
+
+                    <br>
+
+                    <strong>طلبات قيد المراجعة:</strong>
+                    {pending_count}
                 </p>
 
                 {action_html}
@@ -4495,6 +5074,10 @@ def employee_portal():
             لا توجد دورات تدريبية متاحة حالياً.
         </div>
         """
+
+    # --------------------------------------------------------
+    # بيانات الموظف
+    # --------------------------------------------------------
 
     employee_name = employee["name"]
 
@@ -4512,11 +5095,11 @@ def employee_portal():
     <div class="card">
 
         <h3>
-            مرحباً {employee_name}
+            مرحباً {safe(employee_name)}
         </h3>
 
         <p>
-            {department} - {job}
+            {safe(department)} - {safe(job)}
         </p>
 
         <a
