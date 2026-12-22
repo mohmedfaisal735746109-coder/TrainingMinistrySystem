@@ -415,20 +415,30 @@ CSS = """
 }
 
 html{
+    width:100%;
+    min-width:100%;
+    margin:0;
+    padding:0;
     font-size:20px;
 }
 
 body{
+    width:100%;
+    min-width:100%;
+    margin:0;
+    padding:0;
     font-family:Tahoma,Arial,sans-serif;
     background:#f4f7fa;
-    margin:0;
     direction:rtl;
     color:#17212b;
     font-size:20px;
     line-height:1.8;
+    overflow-x:hidden;
 }
 
 header{
+    width:100%;
+    min-width:100%;
     background:#123b5d;
     color:#fff;
     padding:22px;
@@ -467,6 +477,8 @@ header h1{
 }
 
 nav{
+    width:100%;
+    min-width:100%;
     background:#fff;
     padding:14px;
     text-align:center;
@@ -485,12 +497,14 @@ nav a{
 }
 
 main{
-    max-width:1100px;
-    margin:24px auto;
-    padding:0 14px;
+    width:100%;
+    max-width:none;
+    margin:24px 0;
+    padding:0 18px;
 }
 
 .grid{
+    width:100%;
     display:grid;
     grid-template-columns:repeat(
         auto-fit,
@@ -501,6 +515,7 @@ main{
 
 .card,
 .form{
+    width:100%;
     background:#fff;
     padding:20px;
     border-radius:12px;
@@ -527,7 +542,6 @@ select{
     font-size:20px !important;
     line-height:1.7;
     min-height:52px;
-    box-sizing:border-box;
 }
 
 button,
@@ -553,10 +567,12 @@ button:hover,
 
 table{
     width:100%;
+    max-width:100%;
     border-collapse:collapse;
     background:#fff;
     margin-bottom:20px;
     font-size:20px !important;
+    table-layout:auto;
 }
 
 th,
@@ -566,6 +582,7 @@ td{
     text-align:right;
     font-size:20px !important;
     line-height:1.7;
+    vertical-align:middle;
 }
 
 th{
@@ -574,6 +591,7 @@ th{
 }
 
 .alert{
+    width:100%;
     background:#fff2cc;
     padding:14px;
     border-radius:8px;
@@ -583,6 +601,7 @@ th{
 }
 
 .empty{
+    width:100%;
     background:#fff;
     padding:20px;
     border-radius:10px;
@@ -592,6 +611,7 @@ th{
 }
 
 .login-box{
+    width:100%;
     max-width:430px;
     margin:30px auto;
 }
@@ -662,7 +682,6 @@ textarea{
     line-height:1.7 !important;
     padding:13px !important;
     min-height:52px !important;
-    box-sizing:border-box;
 }
 
 button,
@@ -690,23 +709,42 @@ td{
     line-height:1.8 !important;
 }
 
+
+/* ============================================================
+   شاشة الجوال - استغلال كامل عرض الشاشة
+   ============================================================ */
+
 @media(max-width:650px){
 
-    html{
-        font-size:20px !important;
+    html,
+    body{
+        width:100% !important;
+        min-width:100% !important;
+        max-width:100% !important;
+        margin:0 !important;
+        padding:0 !important;
+        overflow-x:hidden !important;
     }
 
-    body{
-        font-size:20px !important;
-        line-height:1.8 !important;
+    header{
+        width:100% !important;
+        min-width:100% !important;
+        padding:18px 10px !important;
     }
 
     header h1{
         font-size:1.8rem !important;
+        line-height:1.5 !important;
     }
 
     .ministry-name{
         font-size:19px !important;
+    }
+
+    .manager-box{
+        width:95% !important;
+        max-width:95% !important;
+        margin:12px auto 0 !important;
     }
 
     .manager-box strong{
@@ -718,17 +756,36 @@ td{
     }
 
     nav{
-        padding:12px 8px;
+        width:100% !important;
+        min-width:100% !important;
+        padding:10px 5px !important;
     }
 
     nav a{
         display:inline-block;
-        margin:6px 3px;
+        margin:5px 3px;
         font-size:18px !important;
     }
 
     main{
-        padding:0 10px;
+        width:100% !important;
+        max-width:none !important;
+        margin:18px 0 !important;
+        padding:0 8px !important;
+    }
+
+    .grid{
+        width:100% !important;
+        grid-template-columns:1fr !important;
+        gap:12px !important;
+    }
+
+    .card,
+    .form{
+        width:100% !important;
+        max-width:100% !important;
+        padding:16px !important;
+        margin-bottom:12px !important;
     }
 
     h1{
@@ -757,22 +814,30 @@ td{
     textarea,
     button,
     .btn{
+        width:100% !important;
+        max-width:100% !important;
         font-size:19px !important;
         min-height:52px !important;
     }
 
     table{
-        font-size:19px !important;
+        width:100% !important;
+        max-width:100% !important;
+        font-size:18px !important;
+        display:table;
     }
 
     th,
     td{
-        font-size:19px !important;
-        padding:11px !important;
+        font-size:18px !important;
+        padding:10px 7px !important;
+        white-space:normal !important;
+        word-break:break-word !important;
     }
 
     .alert,
     .empty{
+        width:100% !important;
         font-size:19px !important;
     }
 }
@@ -2203,10 +2268,6 @@ def courses():
     form = """
     <div class="form">
 
-        <h3>
-            إضافة دورة تدريبية جديدة
-        </h3>
-
         <form method="post">
 
             <input
@@ -2220,18 +2281,10 @@ def courses():
                 placeholder="المدرب"
             >
 
-            <label>
-                تاريخ بداية الدورة
-            </label>
-
             <input
                 type="date"
                 name="start"
             >
-
-            <label>
-                تاريخ نهاية الدورة
-            </label>
 
             <input
                 type="date"
@@ -2251,7 +2304,7 @@ def courses():
             >
 
             <button type="submit">
-                ➕ إضافة دورة
+                إضافة دورة
             </button>
 
         </form>
@@ -2260,23 +2313,17 @@ def courses():
     """
 
     table = """
-    <div class="card">
+    <table>
 
-        <h3>
-            الدورات التدريبية المضافة
-        </h3>
-
-        <table>
-
-            <tr>
-                <th>الدورة</th>
-                <th>المدرب</th>
-                <th>البداية</th>
-                <th>النهاية</th>
-                <th>المكان</th>
-                <th>المقاعد</th>
-                <th>الإجراءات</th>
-            </tr>
+        <tr>
+            <th>الدورة</th>
+            <th>المدرب</th>
+            <th>البداية</th>
+            <th>النهاية</th>
+            <th>المكان</th>
+            <th>المقاعد</th>
+            <th>الإجراء</th>
+        </tr>
     """
 
     if rows:
@@ -2312,40 +2359,28 @@ def courses():
 
                 <td>
 
-                    <div
-                        style="
-                            display:flex;
-                            gap:8px;
-                            flex-wrap:wrap;
-                        "
-                    >
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
 
                         <a
                             class="btn"
                             href="/courses/edit/{row["id"]}"
-                            style="
-                                background:#123b5d;
-                                white-space:nowrap;
-                            "
+                            style="background:#123b5d;"
                         >
-                            ✏️ تعديل
+                            تعديل بيانات الدورة
                         </a>
 
                         <form
                             method="post"
                             action="/courses/delete/{row["id"]}"
                             onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟ سيتم حذف سجلات الحضور المرتبطة بها أيضاً.');"
-                            style="margin:0"
+                            style="margin:0;"
                         >
 
                             <button
                                 type="submit"
-                                style="
-                                    background:#b42318;
-                                    white-space:nowrap;
-                                "
+                                style="background:#b42318;"
                             >
-                                🗑️ حذف
+                                حذف
                             </button>
 
                         </form>
@@ -2369,11 +2404,7 @@ def courses():
         </tr>
         """
 
-    table += """
-        </table>
-
-    </div>
-    """
+    table += "</table>"
 
     return page(
         "الدورات التدريبية",
@@ -2472,8 +2503,7 @@ def edit_course(course_id):
         q(
             """
             UPDATE courses
-            SET
-                title=?,
+            SET title=?,
                 trainer=?,
                 start_date=?,
                 end_date=?,
@@ -2501,12 +2531,8 @@ def edit_course(course_id):
             url_for("courses")
         )
 
-    body = f"""
+    form = f"""
     <div class="form">
-
-        <h3>
-            ✏️ تعديل بيانات الدورة
-        </h3>
 
         <form method="post">
 
@@ -2530,7 +2556,7 @@ def edit_course(course_id):
             >
 
             <label>
-                تاريخ بداية الدورة
+                تاريخ البداية
             </label>
 
             <input
@@ -2540,7 +2566,7 @@ def edit_course(course_id):
             >
 
             <label>
-                تاريخ نهاية الدورة
+                تاريخ النهاية
             </label>
 
             <input
@@ -2565,38 +2591,38 @@ def edit_course(course_id):
             <input
                 type="number"
                 name="seats"
-                min="0"
                 value="{course["seats"] or 0}"
+                min="0"
             >
 
-            <button type="submit">
-                💾 حفظ التعديلات
+            <button
+                type="submit"
+                style="width:100%;"
+            >
+                حفظ تعديلات الدورة
             </button>
 
-            <a
-                class="btn"
-                href="/courses"
-                style="
-                    background:#666;
-                    margin-right:8px;
-                "
-            >
-                ↩️ إلغاء
-            </a>
-
         </form>
+
+        <a
+            class="btn"
+            href="/courses"
+            style="margin-top:10px;background:#666;width:100%;text-align:center;"
+        >
+            العودة إلى الدورات
+        </a>
 
     </div>
     """
 
     return page(
         "تعديل بيانات الدورة",
-        body
+        form
     )
 
 
 # ============================================================
-# حذف دورة تدريبية
+# حذف دورة
 # ============================================================
 
 @app.route(
@@ -2634,7 +2660,6 @@ def delete_course(course_id):
 
         cursor = connection.cursor()
 
-        # حذف سجلات الحضور المرتبطة بالدورة
         cursor.execute(
             """
             DELETE FROM attendance
@@ -2643,7 +2668,6 @@ def delete_course(course_id):
             (course_id,)
         )
 
-        # حذف الدورة
         cursor.execute(
             """
             DELETE FROM courses
@@ -2655,7 +2679,7 @@ def delete_course(course_id):
         connection.commit()
 
         flash(
-            f"تم حذف دورة «{course['title']}» بنجاح."
+            f"تم حذف الدورة «{course['title']}» بنجاح."
         )
 
     except Exception:
