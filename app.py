@@ -248,6 +248,19 @@ def init_db():
             """
         )
 
+        # جدول تسجيل الموظفين في الدورات التدريبية
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS course_registrations(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                course_id INTEGER NOT NULL,
+                registered_at TEXT NOT NULL,
+                UNIQUE(employee_id, course_id)
+            )
+            """
+        )
+
         connection.commit()
 
     except Exception:
@@ -2043,6 +2056,14 @@ def delete_employee(employee_id):
 
         cursor.execute(
             """
+            DELETE FROM course_registrations
+            WHERE employee_id=%s
+            """,
+            (employee_id,)
+        )
+
+        cursor.execute(
+            """
             DELETE FROM employees
             WHERE id=%s
             """,
@@ -2210,9 +2231,15 @@ def courses():
 
     rows = q(
         """
-        SELECT *
-        FROM courses
-        ORDER BY id DESC
+        SELECT
+            c.*,
+            (
+                SELECT COUNT(*)
+                FROM course_registrations cr
+                WHERE cr.course_id=c.id
+            ) AS registered_count
+        FROM courses c
+        ORDER BY c.id DESC
         """
     )
 
@@ -2291,6 +2318,7 @@ def courses():
                 <th>النهاية</th>
                 <th>المكان</th>
                 <th>المقاعد</th>
+                <th>المسجلون</th>
                 <th>الإجراءات</th>
             </tr>
     """
@@ -2327,6 +2355,10 @@ def courses():
                 </td>
 
                 <td>
+                    {row["registered_count"] or 0}
+                </td>
+
+                <td>
 
                     <div
                         style="
@@ -2335,6 +2367,17 @@ def courses():
                             flex-wrap:wrap;
                         "
                     >
+
+                        <a
+                            class="btn"
+                            href="/courses/registrations/{row["id"]}"
+                            style="
+                                background:#2f6f3e;
+                                white-space:nowrap;
+                            "
+                        >
+                            👥 المسجلون
+                        </a>
 
                         <a
                             class="btn"
@@ -2378,7 +2421,7 @@ def courses():
         table += """
         <tr>
 
-            <td colspan="7">
+            <td colspan="8">
                 لا توجد دورات مسجلة حالياً.
             </td>
 
@@ -2650,6 +2693,15 @@ def delete_course(course_id):
 
         cursor = connection.cursor()
 
+        # حذف تسجيلات الموظفين المرتبطة بالدورة
+        cursor.execute(
+            """
+            DELETE FROM course_registrations
+            WHERE course_id=%s
+            """,
+            (course_id,)
+        )
+
         # حذف سجلات الحضور المرتبطة بالدورة
         cursor.execute(
             """
@@ -2691,6 +2743,357 @@ def delete_course(course_id):
 
     return redirect(
         url_for("courses")
+    )
+
+
+# ============================================================
+# عرض الموظفين المسجلين في الدورة
+# ============================================================
+
+@app.route(
+    "/courses/registrations/<int:course_id>"
+)
+@admin_required
+def course_registrations(course_id):
+
+    course = q(
+        """
+        SELECT *
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوبة غير موجودة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    rows = q(
+        """
+        SELECT
+            cr.id,
+            cr.registered_at,
+            e.name,
+            e.department,
+            e.job,
+            e.phone,
+            e.username
+        FROM course_registrations cr
+        JOIN employees e
+            ON e.id=cr.employee_id
+        WHERE cr.course_id=?
+        ORDER BY cr.id DESC
+        """,
+        (course_id,)
+    )
+
+    table = """
+    <div class="card">
+
+        <h3>
+            👥 الموظفون المسجلون في الدورة
+        </h3>
+
+        <p>
+            الدورة: <strong>COURSE_TITLE</strong>
+        </p>
+
+        <p>
+            عدد المسجلين: <strong>REGISTERED_COUNT</strong>
+        </p>
+
+    </div>
+
+    <table>
+
+        <tr>
+            <th>م</th>
+            <th>اسم الموظف</th>
+            <th>الإدارة</th>
+            <th>المسمى الوظيفي</th>
+            <th>الهاتف</th>
+            <th>البريد الإلكتروني</th>
+            <th>تاريخ التسجيل</th>
+        </tr>
+    """
+
+    if rows:
+
+        for index, row in enumerate(rows, 1):
+
+            table += f"""
+            <tr>
+
+                <td>
+                    {index}
+                </td>
+
+                <td>
+                    {row["name"]}
+                </td>
+
+                <td>
+                    {row["department"] or ""}
+                </td>
+
+                <td>
+                    {row["job"] or ""}
+                </td>
+
+                <td>
+                    {row["phone"] or ""}
+                </td>
+
+                <td>
+                    {row["username"] or ""}
+                </td>
+
+                <td>
+                    {row["registered_at"]}
+                </td>
+
+            </tr>
+            """
+
+    else:
+
+        table += """
+        <tr>
+
+            <td colspan="7">
+                لا يوجد موظفون مسجلون في هذه الدورة حتى الآن.
+            </td>
+
+        </tr>
+        """
+
+    table += "</table>"
+
+    course_title = course["title"] or ""
+
+    table = table.replace(
+        "COURSE_TITLE",
+        course_title
+    ).replace(
+        "REGISTERED_COUNT",
+        str(len(rows))
+    )
+
+    return page(
+        "الموظفون المسجلون في الدورة",
+        table
+        + """
+        <a
+            class="btn"
+            href="/courses"
+            style="background:#666;margin-top:15px;"
+        >
+            ↩️ العودة إلى الدورات
+        </a>
+        """
+    )
+
+
+# ============================================================
+# تسجيل الموظف في الدورة
+# ============================================================
+
+@app.route(
+    "/courses/register/<int:course_id>",
+    methods=["POST"]
+)
+@emp_required
+def register_course(course_id):
+
+    employee_id = session.get("employee_id")
+
+    course = q(
+        """
+        SELECT *
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوبة غير موجودة."
+        )
+
+        return redirect(
+            url_for("employee_portal")
+        )
+
+    existing = q(
+        """
+        SELECT id
+        FROM course_registrations
+        WHERE employee_id=?
+        AND course_id=?
+        """,
+        (employee_id, course_id),
+        one=True
+    )
+
+    if existing:
+
+        flash(
+            "أنت مسجل بالفعل في هذه الدورة."
+        )
+
+        return redirect(
+            url_for("employee_portal")
+        )
+
+    seats = course["seats"] or 0
+
+    if seats > 0:
+
+        count_row = q(
+            """
+            SELECT COUNT(*) AS total
+            FROM course_registrations
+            WHERE course_id=?
+            """,
+            (course_id,),
+            one=True
+        )
+
+        registered_count = int(
+            count_row["total"] or 0
+        )
+
+        if registered_count >= seats:
+
+            flash(
+                "عذراً، اكتمل عدد المقاعد المتاحة لهذه الدورة."
+            )
+
+            return redirect(
+                url_for("employee_portal")
+            )
+
+    try:
+
+        q(
+            """
+            INSERT INTO course_registrations(
+                employee_id,
+                course_id,
+                registered_at
+            )
+            VALUES(
+                ?,
+                ?,
+                ?
+            )
+            """,
+            (
+                employee_id,
+                course_id,
+                datetime.now().strftime(
+                    "%Y-%m-%d %H:%M"
+                )
+            ),
+            commit=True
+        )
+
+        flash(
+            f"تم تسجيلك في دورة «{course['title']}» بنجاح."
+        )
+
+    except Exception:
+
+        flash(
+            "تعذر تسجيلك في الدورة. ربما تم التسجيل فيها مسبقاً."
+        )
+
+    return redirect(
+        url_for("employee_portal")
+    )
+
+
+# ============================================================
+# إلغاء تسجيل الموظف من الدورة
+# ============================================================
+
+@app.route(
+    "/courses/unregister/<int:course_id>",
+    methods=["POST"]
+)
+@emp_required
+def unregister_course(course_id):
+
+    employee_id = session.get("employee_id")
+
+    course = q(
+        """
+        SELECT id, title
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوبة غير موجودة."
+        )
+
+        return redirect(
+            url_for("employee_portal")
+        )
+
+    existing = q(
+        """
+        SELECT id
+        FROM course_registrations
+        WHERE employee_id=?
+        AND course_id=?
+        """,
+        (employee_id, course_id),
+        one=True
+    )
+
+    if not existing:
+
+        flash(
+            "أنت غير مسجل في هذه الدورة."
+        )
+
+        return redirect(
+            url_for("employee_portal")
+        )
+
+    q(
+        """
+        DELETE FROM course_registrations
+        WHERE employee_id=?
+        AND course_id=?
+        """,
+        (employee_id, course_id),
+        commit=True
+    )
+
+    flash(
+        f"تم إلغاء تسجيلك من دورة «{course['title']}»."
+    )
+
+    return redirect(
+        url_for("employee_portal")
     )
 
 
@@ -3832,6 +4235,28 @@ def employee_portal():
         """
     )
 
+    # جلب الدورات التدريبية المتاحة للموظف وحالة تسجيله فيها
+    course_rows = q(
+        """
+        SELECT
+            c.*,
+            (
+                SELECT COUNT(*)
+                FROM course_registrations cr_count
+                WHERE cr_count.course_id=c.id
+            ) AS registered_count,
+            EXISTS(
+                SELECT 1
+                FROM course_registrations cr_exists
+                WHERE cr_exists.course_id=c.id
+                AND cr_exists.employee_id=?
+            ) AS is_registered
+        FROM courses c
+        ORDER BY c.id DESC
+        """,
+        (employee_id,)
+    )
+
     attendance_table = """
     <table>
 
@@ -3948,6 +4373,129 @@ def employee_portal():
         </div>
         """
 
+    # الدورات التدريبية والتسجيل فيها
+    courses_html = """
+    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
+
+    <div class="card">
+        <p>
+            يمكنك الاطلاع على بيانات كل دورة ثم التسجيل فيها مباشرة.
+            بعد التسجيل ستظهر لك حالة التسجيل ويمكنك إلغاء التسجيل عند الحاجة.
+        </p>
+    </div>
+    """
+
+    if course_rows:
+
+        for course in course_rows:
+
+            registered_count = int(
+                course["registered_count"] or 0
+            )
+
+            seats = int(
+                course["seats"] or 0
+            )
+
+            is_registered = bool(
+                course["is_registered"]
+            )
+
+            if is_registered:
+
+                action_html = f"""
+                <div
+                    class="alert"
+                    style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
+                >
+                    ✅ أنت مسجل في هذه الدورة.
+                </div>
+
+                <form
+                    method="post"
+                    action="/courses/unregister/{course["id"]}"
+                    onsubmit="return confirm('هل أنت متأكد من إلغاء تسجيلك في هذه الدورة؟');"
+                >
+                    <button
+                        type="submit"
+                        style="background:#b42318;"
+                    >
+                        إلغاء التسجيل
+                    </button>
+                </form>
+                """
+
+            elif seats > 0 and registered_count >= seats:
+
+                action_html = """
+                <div
+                    class="alert"
+                    style="background:#fff1f0;border-right:6px solid #b42318;"
+                >
+                    ❌ اكتمل عدد المقاعد المتاحة.
+                </div>
+                """
+
+            else:
+
+                action_html = f"""
+                <form
+                    method="post"
+                    action="/courses/register/{course["id"]}"
+                >
+                    <button
+                        type="submit"
+                        style="background:#2f6f3e;"
+                    >
+                        📝 التسجيل في الدورة
+                    </button>
+                </form>
+                """
+
+            seats_text = (
+                str(seats)
+                if seats > 0
+                else "غير محدد"
+            )
+
+            courses_html += f"""
+            <div class="card">
+
+                <h3>
+                    {course["title"]}
+                </h3>
+
+                <p>
+                    <strong>المدرب:</strong> {course["trainer"] or "غير محدد"}
+                </p>
+
+                <p>
+                    <strong>تاريخ البداية:</strong> {course["start_date"] or "غير محدد"}
+                    <br>
+                    <strong>تاريخ النهاية:</strong> {course["end_date"] or "غير محدد"}
+                </p>
+
+                <p>
+                    <strong>المكان:</strong> {course["place"] or "غير محدد"}
+                    <br>
+                    <strong>عدد المقاعد:</strong> {seats_text}
+                    <br>
+                    <strong>عدد المسجلين:</strong> {registered_count}
+                </p>
+
+                {action_html}
+
+            </div>
+            """
+
+    else:
+
+        courses_html += """
+        <div class="empty">
+            لا توجد دورات تدريبية متاحة حالياً.
+        </div>
+        """
+
     employee_name = employee["name"]
 
     department = (
@@ -3985,6 +4533,7 @@ def employee_portal():
         profile
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
+        + courses_html
         + "<h3>الحضور</h3>"
         + attendance_table
         + "<h3>التعاميم</h3>"
