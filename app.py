@@ -115,6 +115,7 @@ init_db()
 seed_admin()
 
 CSS = """
+<style>
 body{font-family:Arial,sans-serif;background:#f4f7fa;margin:0;direction:rtl;color:#17212b}
 header{background:#123b5d;color:#fff;padding:22px;text-align:center}
 nav{background:#fff;padding:12px;text-align:center;box-shadow:0 2px 8px #ddd;position:sticky;top:0;z-index:3}
@@ -130,6 +131,7 @@ th,td{padding:11px;border-bottom:1px solid #e1e5e8;text-align:right}
 th{background:#eaf0f5}
 .alert{background:#fff2cc;padding:12px;border-radius:8px;margin-bottom:12px}
 @media(max-width:650px){nav a{display:inline-block;margin:5px 3px;font-size:13px}th,td{font-size:13px}}
+</style>
 """
 
 def page(title, body):
