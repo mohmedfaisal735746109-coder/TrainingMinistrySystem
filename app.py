@@ -426,7 +426,6 @@ body{
     color:#17212b;
     font-size:20px;
     line-height:1.8;
-    overflow-x:hidden;
 }
 
 header{
@@ -475,8 +474,6 @@ nav{
     position:sticky;
     top:0;
     z-index:3;
-    overflow-x:auto;
-    white-space:nowrap;
 }
 
 nav a{
@@ -485,15 +482,14 @@ nav a{
     font-weight:bold;
     margin:0 7px;
     font-size:20px !important;
-    display:inline-block;
 }
 
 main{
+    width:100%;
     max-width:1100px;
     margin:24px auto;
     padding:0 14px;
-    width:100%;
-    overflow-x:hidden;
+    overflow-x:auto;
 }
 
 .grid{
@@ -512,7 +508,6 @@ main{
     border-radius:12px;
     box-shadow:0 2px 10px #dfe5ea;
     margin-bottom:16px;
-    width:100%;
 }
 
 .big{
@@ -558,14 +553,9 @@ button:hover,
     opacity:.92;
 }
 
-
-/* ============================================================
-   الجداول
-   ============================================================ */
-
 table{
     width:100%;
-    min-width:900px;
+    min-width:760px;
     border-collapse:collapse;
     background:#fff;
     margin-bottom:20px;
@@ -580,48 +570,24 @@ td{
     text-align:right;
     font-size:20px !important;
     line-height:1.7;
-    vertical-align:middle;
-    white-space:normal;
+    white-space:nowrap;
+    word-break:normal;
+    overflow-wrap:normal;
+}
+
+/* منع تكسير كلمات الجداول على الهاتف وجعل بيانات الجدول كاملة وواضحة */
+@media(max-width:650px){
+    table{
+        min-width:760px;
+        width:max-content;
+        max-width:none;
+    }
 }
 
 th{
     background:#eaf0f5;
     font-weight:bold;
 }
-
-
-/*
-   السماح بتمرير الجدول أفقيًا على الشاشات الصغيرة
-   بدل ضغط الأعمدة وتقطيع الكلمات
-*/
-
-table{
-    display:block;
-    overflow-x:auto;
-    overflow-y:hidden;
-    -webkit-overflow-scrolling:touch;
-}
-
-table th,
-table td{
-    min-width:130px;
-}
-
-table th:first-child,
-table td:first-child{
-    min-width:180px;
-}
-
-table th:last-child,
-table td:last-child{
-    min-width:150px;
-    white-space:nowrap;
-}
-
-
-/* ============================================================
-   الرسائل والتنبيهات
-   ============================================================ */
 
 .alert{
     background:#fff2cc;
@@ -740,11 +706,6 @@ td{
     line-height:1.8 !important;
 }
 
-
-/* ============================================================
-   شاشة الجوال
-   ============================================================ */
-
 @media(max-width:650px){
 
     html{
@@ -754,12 +715,6 @@ td{
     body{
         font-size:20px !important;
         line-height:1.8 !important;
-        overflow-x:hidden;
-    }
-
-    header{
-        width:100%;
-        padding:18px 12px;
     }
 
     header h1{
@@ -768,11 +723,6 @@ td{
 
     .ministry-name{
         font-size:19px !important;
-    }
-
-    .manager-box{
-        width:95%;
-        padding:10px 12px;
     }
 
     .manager-box strong{
@@ -785,9 +735,6 @@ td{
 
     nav{
         padding:12px 8px;
-        overflow-x:auto;
-        white-space:nowrap;
-        text-align:center;
     }
 
     nav a{
@@ -797,11 +744,7 @@ td{
     }
 
     main{
-        width:100%;
-        max-width:100%;
         padding:0 10px;
-        margin:20px auto;
-        overflow-x:hidden;
     }
 
     h1{
@@ -834,63 +777,19 @@ td{
         min-height:52px !important;
     }
 
-
-    /* ========================================================
-       الجداول على الجوال
-       ======================================================== */
-
     table{
-        width:max-content;
-        min-width:950px;
-        display:block;
-        overflow-x:auto;
-        overflow-y:hidden;
-        -webkit-overflow-scrolling:touch;
         font-size:19px !important;
-        margin-bottom:20px;
     }
 
     th,
     td{
         font-size:19px !important;
         padding:11px !important;
-        line-height:1.7 !important;
-        vertical-align:middle;
-        white-space:normal;
-    }
-
-    table th,
-    table td{
-        min-width:140px;
-    }
-
-    table th:first-child,
-    table td:first-child{
-        min-width:190px;
-    }
-
-    table th:last-child,
-    table td:last-child{
-        min-width:160px;
-        white-space:nowrap;
     }
 
     .alert,
     .empty{
         font-size:19px !important;
-    }
-
-
-    /* ========================================================
-       أزرار الجداول
-       ======================================================== */
-
-    table button,
-    table .btn{
-        font-size:18px !important;
-        min-height:48px !important;
-        padding:10px 14px !important;
-        white-space:nowrap;
     }
 }
 """
@@ -2305,6 +2204,10 @@ def courses():
                 "تمت إضافة الدورة وإشعار الموظفين بوجود دورة تدريبية جديدة."
             )
 
+        return redirect(
+            url_for("courses")
+        )
+
     rows = q(
         """
         SELECT *
@@ -2315,6 +2218,10 @@ def courses():
 
     form = """
     <div class="form">
+
+        <h3>
+            إضافة دورة تدريبية جديدة
+        </h3>
 
         <form method="post">
 
@@ -2329,10 +2236,18 @@ def courses():
                 placeholder="المدرب"
             >
 
+            <label>
+                تاريخ بداية الدورة
+            </label>
+
             <input
                 type="date"
                 name="start"
             >
+
+            <label>
+                تاريخ نهاية الدورة
+            </label>
 
             <input
                 type="date"
@@ -2352,7 +2267,7 @@ def courses():
             >
 
             <button type="submit">
-                إضافة دورة
+                ➕ إضافة دورة
             </button>
 
         </form>
@@ -2361,16 +2276,23 @@ def courses():
     """
 
     table = """
-    <table>
+    <div class="card">
 
-        <tr>
-            <th>الدورة</th>
-            <th>المدرب</th>
-            <th>البداية</th>
-            <th>النهاية</th>
-            <th>المكان</th>
-            <th>المقاعد</th>
-        </tr>
+        <h3>
+            الدورات التدريبية المضافة
+        </h3>
+
+        <table>
+
+            <tr>
+                <th>الدورة</th>
+                <th>المدرب</th>
+                <th>البداية</th>
+                <th>النهاية</th>
+                <th>المكان</th>
+                <th>المقاعد</th>
+                <th>الإجراءات</th>
+            </tr>
     """
 
     if rows:
@@ -2404,6 +2326,50 @@ def courses():
                     {row["seats"] or 0}
                 </td>
 
+                <td>
+
+                    <div
+                        style="
+                            display:flex;
+                            gap:8px;
+                            flex-wrap:wrap;
+                        "
+                    >
+
+                        <a
+                            class="btn"
+                            href="/courses/edit/{row["id"]}"
+                            style="
+                                background:#123b5d;
+                                white-space:nowrap;
+                            "
+                        >
+                            ✏️ تعديل
+                        </a>
+
+                        <form
+                            method="post"
+                            action="/courses/delete/{row["id"]}"
+                            onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟ سيتم حذف سجلات الحضور المرتبطة بها أيضاً.');"
+                            style="margin:0"
+                        >
+
+                            <button
+                                type="submit"
+                                style="
+                                    background:#b42318;
+                                    white-space:nowrap;
+                                "
+                            >
+                                🗑️ حذف
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </td>
+
             </tr>
             """
 
@@ -2412,18 +2378,319 @@ def courses():
         table += """
         <tr>
 
-            <td colspan="6">
+            <td colspan="7">
                 لا توجد دورات مسجلة حالياً.
             </td>
 
         </tr>
         """
 
-    table += "</table>"
+    table += """
+        </table>
+
+    </div>
+    """
 
     return page(
         "الدورات التدريبية",
         form + table
+    )
+
+
+# ============================================================
+# تعديل بيانات الدورة
+# ============================================================
+
+@app.route(
+    "/courses/edit/<int:course_id>",
+    methods=["GET", "POST"]
+)
+@admin_required
+def edit_course(course_id):
+
+    course = q(
+        """
+        SELECT *
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوبة غير موجودة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    if request.method == "POST":
+
+        title = request.form.get(
+            "title",
+            ""
+        ).strip()
+
+        trainer = request.form.get(
+            "trainer",
+            ""
+        ).strip()
+
+        start_date = request.form.get(
+            "start",
+            ""
+        ).strip()
+
+        end_date = request.form.get(
+            "end",
+            ""
+        ).strip()
+
+        place = request.form.get(
+            "place",
+            ""
+        ).strip()
+
+        seats_value = request.form.get(
+            "seats",
+            "0"
+        ).strip()
+
+        try:
+
+            seats = (
+                int(seats_value)
+                if seats_value
+                else 0
+            )
+
+        except ValueError:
+
+            seats = 0
+
+        if not title:
+
+            flash(
+                "يرجى إدخال اسم الدورة."
+            )
+
+            return redirect(
+                url_for(
+                    "edit_course",
+                    course_id=course_id
+                )
+            )
+
+        q(
+            """
+            UPDATE courses
+            SET
+                title=?,
+                trainer=?,
+                start_date=?,
+                end_date=?,
+                place=?,
+                seats=?
+            WHERE id=?
+            """,
+            (
+                title,
+                trainer,
+                start_date,
+                end_date,
+                place,
+                seats,
+                course_id
+            ),
+            commit=True
+        )
+
+        flash(
+            "تم تعديل بيانات الدورة بنجاح."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    body = f"""
+    <div class="form">
+
+        <h3>
+            ✏️ تعديل بيانات الدورة
+        </h3>
+
+        <form method="post">
+
+            <label>
+                اسم الدورة
+            </label>
+
+            <input
+                name="title"
+                value="{course["title"] or ""}"
+                required
+            >
+
+            <label>
+                المدرب
+            </label>
+
+            <input
+                name="trainer"
+                value="{course["trainer"] or ""}"
+            >
+
+            <label>
+                تاريخ بداية الدورة
+            </label>
+
+            <input
+                type="date"
+                name="start"
+                value="{course["start_date"] or ""}"
+            >
+
+            <label>
+                تاريخ نهاية الدورة
+            </label>
+
+            <input
+                type="date"
+                name="end"
+                value="{course["end_date"] or ""}"
+            >
+
+            <label>
+                مكان التدريب
+            </label>
+
+            <input
+                name="place"
+                value="{course["place"] or ""}"
+            >
+
+            <label>
+                عدد المقاعد
+            </label>
+
+            <input
+                type="number"
+                name="seats"
+                min="0"
+                value="{course["seats"] or 0}"
+            >
+
+            <button type="submit">
+                💾 حفظ التعديلات
+            </button>
+
+            <a
+                class="btn"
+                href="/courses"
+                style="
+                    background:#666;
+                    margin-right:8px;
+                "
+            >
+                ↩️ إلغاء
+            </a>
+
+        </form>
+
+    </div>
+    """
+
+    return page(
+        "تعديل بيانات الدورة",
+        body
+    )
+
+
+# ============================================================
+# حذف دورة تدريبية
+# ============================================================
+
+@app.route(
+    "/courses/delete/<int:course_id>",
+    methods=["POST"]
+)
+@admin_required
+def delete_course(course_id):
+
+    course = q(
+        """
+        SELECT id, title
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوب حذفها غير موجودة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    connection, is_postgres = conn()
+
+    cursor = None
+
+    try:
+
+        cursor = connection.cursor()
+
+        # حذف سجلات الحضور المرتبطة بالدورة
+        cursor.execute(
+            """
+            DELETE FROM attendance
+            WHERE course_id=%s
+            """,
+            (course_id,)
+        )
+
+        # حذف الدورة
+        cursor.execute(
+            """
+            DELETE FROM courses
+            WHERE id=%s
+            """,
+            (course_id,)
+        )
+
+        connection.commit()
+
+        flash(
+            f"تم حذف دورة «{course['title']}» بنجاح."
+        )
+
+    except Exception:
+
+        connection.rollback()
+
+        flash(
+            "تعذر حذف الدورة. لم يتم إجراء الحذف."
+        )
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        connection.close()
+
+    return redirect(
+        url_for("courses")
     )
 
 
