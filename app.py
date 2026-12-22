@@ -2188,6 +2188,10 @@ def courses():
                 "تمت إضافة الدورة وإشعار الموظفين بوجود دورة تدريبية جديدة."
             )
 
+        return redirect(
+            url_for("courses")
+        )
+
     rows = q(
         """
         SELECT *
@@ -2198,6 +2202,10 @@ def courses():
 
     form = """
     <div class="form">
+
+        <h3>
+            إضافة دورة تدريبية جديدة
+        </h3>
 
         <form method="post">
 
@@ -2212,10 +2220,18 @@ def courses():
                 placeholder="المدرب"
             >
 
+            <label>
+                تاريخ بداية الدورة
+            </label>
+
             <input
                 type="date"
                 name="start"
             >
+
+            <label>
+                تاريخ نهاية الدورة
+            </label>
 
             <input
                 type="date"
@@ -2235,7 +2251,7 @@ def courses():
             >
 
             <button type="submit">
-                إضافة دورة
+                ➕ إضافة دورة
             </button>
 
         </form>
@@ -2244,16 +2260,23 @@ def courses():
     """
 
     table = """
-    <table>
+    <div class="card">
 
-        <tr>
-            <th>الدورة</th>
-            <th>المدرب</th>
-            <th>البداية</th>
-            <th>النهاية</th>
-            <th>المكان</th>
-            <th>المقاعد</th>
-        </tr>
+        <h3>
+            الدورات التدريبية المضافة
+        </h3>
+
+        <table>
+
+            <tr>
+                <th>الدورة</th>
+                <th>المدرب</th>
+                <th>البداية</th>
+                <th>النهاية</th>
+                <th>المكان</th>
+                <th>المقاعد</th>
+                <th>الإجراءات</th>
+            </tr>
     """
 
     if rows:
@@ -2287,6 +2310,50 @@ def courses():
                     {row["seats"] or 0}
                 </td>
 
+                <td>
+
+                    <div
+                        style="
+                            display:flex;
+                            gap:8px;
+                            flex-wrap:wrap;
+                        "
+                    >
+
+                        <a
+                            class="btn"
+                            href="/courses/edit/{row["id"]}"
+                            style="
+                                background:#123b5d;
+                                white-space:nowrap;
+                            "
+                        >
+                            ✏️ تعديل
+                        </a>
+
+                        <form
+                            method="post"
+                            action="/courses/delete/{row["id"]}"
+                            onsubmit="return confirm('هل أنت متأكد من حذف هذه الدورة؟ سيتم حذف سجلات الحضور المرتبطة بها أيضاً.');"
+                            style="margin:0"
+                        >
+
+                            <button
+                                type="submit"
+                                style="
+                                    background:#b42318;
+                                    white-space:nowrap;
+                                "
+                            >
+                                🗑️ حذف
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </td>
+
             </tr>
             """
 
@@ -2295,18 +2362,319 @@ def courses():
         table += """
         <tr>
 
-            <td colspan="6">
+            <td colspan="7">
                 لا توجد دورات مسجلة حالياً.
             </td>
 
         </tr>
         """
 
-    table += "</table>"
+    table += """
+        </table>
+
+    </div>
+    """
 
     return page(
         "الدورات التدريبية",
         form + table
+    )
+
+
+# ============================================================
+# تعديل بيانات الدورة
+# ============================================================
+
+@app.route(
+    "/courses/edit/<int:course_id>",
+    methods=["GET", "POST"]
+)
+@admin_required
+def edit_course(course_id):
+
+    course = q(
+        """
+        SELECT *
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوبة غير موجودة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    if request.method == "POST":
+
+        title = request.form.get(
+            "title",
+            ""
+        ).strip()
+
+        trainer = request.form.get(
+            "trainer",
+            ""
+        ).strip()
+
+        start_date = request.form.get(
+            "start",
+            ""
+        ).strip()
+
+        end_date = request.form.get(
+            "end",
+            ""
+        ).strip()
+
+        place = request.form.get(
+            "place",
+            ""
+        ).strip()
+
+        seats_value = request.form.get(
+            "seats",
+            "0"
+        ).strip()
+
+        try:
+
+            seats = (
+                int(seats_value)
+                if seats_value
+                else 0
+            )
+
+        except ValueError:
+
+            seats = 0
+
+        if not title:
+
+            flash(
+                "يرجى إدخال اسم الدورة."
+            )
+
+            return redirect(
+                url_for(
+                    "edit_course",
+                    course_id=course_id
+                )
+            )
+
+        q(
+            """
+            UPDATE courses
+            SET
+                title=?,
+                trainer=?,
+                start_date=?,
+                end_date=?,
+                place=?,
+                seats=?
+            WHERE id=?
+            """,
+            (
+                title,
+                trainer,
+                start_date,
+                end_date,
+                place,
+                seats,
+                course_id
+            ),
+            commit=True
+        )
+
+        flash(
+            "تم تعديل بيانات الدورة بنجاح."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    body = f"""
+    <div class="form">
+
+        <h3>
+            ✏️ تعديل بيانات الدورة
+        </h3>
+
+        <form method="post">
+
+            <label>
+                اسم الدورة
+            </label>
+
+            <input
+                name="title"
+                value="{course["title"] or ""}"
+                required
+            >
+
+            <label>
+                المدرب
+            </label>
+
+            <input
+                name="trainer"
+                value="{course["trainer"] or ""}"
+            >
+
+            <label>
+                تاريخ بداية الدورة
+            </label>
+
+            <input
+                type="date"
+                name="start"
+                value="{course["start_date"] or ""}"
+            >
+
+            <label>
+                تاريخ نهاية الدورة
+            </label>
+
+            <input
+                type="date"
+                name="end"
+                value="{course["end_date"] or ""}"
+            >
+
+            <label>
+                مكان التدريب
+            </label>
+
+            <input
+                name="place"
+                value="{course["place"] or ""}"
+            >
+
+            <label>
+                عدد المقاعد
+            </label>
+
+            <input
+                type="number"
+                name="seats"
+                min="0"
+                value="{course["seats"] or 0}"
+            >
+
+            <button type="submit">
+                💾 حفظ التعديلات
+            </button>
+
+            <a
+                class="btn"
+                href="/courses"
+                style="
+                    background:#666;
+                    margin-right:8px;
+                "
+            >
+                ↩️ إلغاء
+            </a>
+
+        </form>
+
+    </div>
+    """
+
+    return page(
+        "تعديل بيانات الدورة",
+        body
+    )
+
+
+# ============================================================
+# حذف دورة تدريبية
+# ============================================================
+
+@app.route(
+    "/courses/delete/<int:course_id>",
+    methods=["POST"]
+)
+@admin_required
+def delete_course(course_id):
+
+    course = q(
+        """
+        SELECT id, title
+        FROM courses
+        WHERE id=?
+        """,
+        (course_id,),
+        one=True
+    )
+
+    if not course:
+
+        flash(
+            "الدورة المطلوب حذفها غير موجودة."
+        )
+
+        return redirect(
+            url_for("courses")
+        )
+
+    connection, is_postgres = conn()
+
+    cursor = None
+
+    try:
+
+        cursor = connection.cursor()
+
+        # حذف سجلات الحضور المرتبطة بالدورة
+        cursor.execute(
+            """
+            DELETE FROM attendance
+            WHERE course_id=%s
+            """,
+            (course_id,)
+        )
+
+        # حذف الدورة
+        cursor.execute(
+            """
+            DELETE FROM courses
+            WHERE id=%s
+            """,
+            (course_id,)
+        )
+
+        connection.commit()
+
+        flash(
+            f"تم حذف دورة «{course['title']}» بنجاح."
+        )
+
+    except Exception:
+
+        connection.rollback()
+
+        flash(
+            "تعذر حذف الدورة. لم يتم إجراء الحذف."
+        )
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        connection.close()
+
+    return redirect(
+        url_for("courses")
     )
 
 
