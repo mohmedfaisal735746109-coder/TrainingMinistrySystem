@@ -229,12 +229,35 @@ def init_db():
                 employee_id INTEGER NOT NULL,
                 course_id INTEGER NOT NULL,
                 rating INTEGER NOT NULL,
+                attendance_status TEXT,
+                participation INTEGER,
+                comprehension INTEGER,
+                application INTEGER,
+                benefit INTEGER,
+                discipline INTEGER,
+                final_score INTEGER,
+                grade TEXT,
                 strengths TEXT,
                 notes TEXT,
                 created_at TEXT NOT NULL
             )
             """
         )
+
+        # ترقية جدول التقييمات القديم تلقائياً إذا كان موجوداً قبل إضافة الحقول الجديدة
+        for column_name, column_type in [
+            ("attendance_status", "TEXT"),
+            ("participation", "INTEGER"),
+            ("comprehension", "INTEGER"),
+            ("application", "INTEGER"),
+            ("benefit", "INTEGER"),
+            ("discipline", "INTEGER"),
+            ("final_score", "INTEGER"),
+            ("grade", "TEXT"),
+        ]:
+            cursor.execute(
+                f"ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
+            )
 
         cursor.execute(
             """
@@ -3704,6 +3727,7 @@ def attendance():
             <th>الدورة</th>
             <th>الحالة</th>
             <th>التاريخ</th>
+            <th>إجراء</th>
         </tr>
     """
 
@@ -3766,55 +3790,51 @@ def evaluations():
 
     if request.method == "POST":
 
-        employee_id = request.form.get(
-            "employee_id",
-            ""
-        ).strip()
+        employee_id = request.form.get("employee_id", "").strip()
+        course_id = request.form.get("course_id", "").strip()
+        attendance_status = request.form.get("attendance_status", "").strip()
+        strengths = request.form.get("strengths", "").strip()
+        notes = request.form.get("notes", "").strip()
 
-        course_id = request.form.get(
-            "course_id",
-            ""
-        ).strip()
+        score_fields = [
+            "participation",
+            "comprehension",
+            "application",
+            "benefit",
+            "discipline",
+        ]
 
-        rating = request.form.get(
-            "rating",
-            ""
-        ).strip()
+        scores = {}
 
-        strengths = request.form.get(
-            "strengths",
-            ""
-        ).strip()
-
-        notes = request.form.get(
-            "notes",
-            ""
-        ).strip()
-
-        if not employee_id or not course_id or not rating:
-
-            flash(
-                "يرجى اختيار الموظف والدورة والتقييم."
-            )
-
-            return redirect(
-                url_for("evaluations")
-            )
+        if not employee_id or not course_id:
+            flash("يرجى اختيار الموظف واسم الدورة.")
+            return redirect(url_for("evaluations"))
 
         try:
-            rating_value = int(rating)
+            for field in score_fields:
+                value = int(request.form.get(field, "0").strip())
+                if value < 1 or value > 5:
+                    raise ValueError
+                scores[field] = value
         except ValueError:
-            rating_value = 0
+            flash("يرجى اختيار تقييم صحيح من 1 إلى 5 لجميع عناصر التقييم.")
+            return redirect(url_for("evaluations"))
 
-        if rating_value < 1 or rating_value > 5:
+        # التقييم النهائي من 100 محسوب تلقائياً من متوسط عناصر التقييم الخمسة.
+        final_score = round(
+            sum(scores.values()) / len(scores) * 20
+        )
 
-            flash(
-                "التقييم يجب أن يكون من 1 إلى 5."
-            )
-
-            return redirect(
-                url_for("evaluations")
-            )
+        if final_score >= 90:
+            grade = "ممتاز"
+        elif final_score >= 80:
+            grade = "جيد جداً"
+        elif final_score >= 70:
+            grade = "جيد"
+        elif final_score >= 60:
+            grade = "مقبول"
+        else:
+            grade = "ضعيف"
 
         q(
             """
@@ -3822,43 +3842,47 @@ def evaluations():
                 employee_id,
                 course_id,
                 rating,
+                attendance_status,
+                participation,
+                comprehension,
+                application,
+                benefit,
+                discipline,
+                final_score,
+                grade,
                 strengths,
                 notes,
                 created_at
             )
             VALUES(
-                ?,
-                ?,
-                ?,
-                ?,
-                ?,
-                ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
             """,
             (
                 employee_id,
                 course_id,
-                rating_value,
+                round(final_score / 20),
+                attendance_status,
+                scores["participation"],
+                scores["comprehension"],
+                scores["application"],
+                scores["benefit"],
+                scores["discipline"],
+                final_score,
+                grade,
                 strengths,
                 notes,
-                datetime.now().strftime(
-                    "%Y-%m-%d %H:%M"
-                )
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
             ),
             commit=True
         )
 
-        flash(
-            "تم حفظ تقييم الموظف بنجاح."
-        )
-
-        return redirect(
-            url_for("evaluations")
-        )
+        flash("تم حفظ تقييم الموظف بنجاح.")
+        return redirect(url_for("evaluations"))
 
     employees_rows = q(
         """
-        SELECT id, name
+        SELECT id, name, department, job
         FROM employees
         WHERE username<>?
         ORDER BY name
@@ -3878,216 +3902,339 @@ def evaluations():
         """
         SELECT
             v.id,
+            v.attendance_status,
+            v.participation,
+            v.comprehension,
+            v.application,
+            v.benefit,
+            v.discipline,
+            v.final_score,
+            v.grade,
             v.rating,
             v.strengths,
             v.notes,
             v.created_at,
             e.name AS employee_name,
+            e.department,
+            e.job,
             c.title AS course_title
         FROM evaluations v
-        JOIN employees e
-            ON e.id=v.employee_id
-        JOIN courses c
-            ON c.id=v.course_id
+        JOIN employees e ON e.id=v.employee_id
+        JOIN courses c ON c.id=v.course_id
         ORDER BY v.id DESC
         """
     )
 
-    employee_options = """
-    <option value="">
-        اختر الموظف
-    </option>
-    """
+    employee_options = '<option value="">اختر الموظف</option>'
+    for row in employees_rows:
+        employee_options += f'<option value="{row["id"]}" data-department="{row["department"] or ""}" data-job="{row["job"] or ""}">{row["name"]}</option>'
 
-    for employee_row in employees_rows:
-
-        employee_options += f"""
-        <option value="{employee_row["id"]}">
-            {employee_row["name"]}
-        </option>
-        """
-
-    course_options = """
-    <option value="">
-        اختر اسم الدورة
-    </option>
-    """
-
-    for course_row in courses_rows:
-
-        course_options += f"""
-        <option value="{course_row["id"]}">
-            {course_row["title"]}
-        </option>
-        """
+    course_options = '<option value="">اختر اسم الدورة</option>'
+    for row in courses_rows:
+        course_options += f'<option value="{row["id"]}">{row["title"]}</option>'
 
     form = f"""
+    <div class="card">
+        <h2>⭐ تقييم الموظفين بعد إتمام الدورات</h2>
+        <p>تقييم كل موظف بعد إتمام الدورة التدريبية ومتابعة مستوى الأداء والاستفادة والتطبيق.</p>
+    </div>
+
     <div class="form">
-
-        <h3>
-            ⭐ تقييم موظف بعد إتمام الدورة
-        </h3>
-
-        <p>
-            اختر الموظف واسم الدورة ثم أدخل تقييمك لمستوى الأداء والاستفادة.
-        </p>
-
         <form method="post">
 
-            <label>
-                اسم الموظف
-            </label>
-
+            <label>اسم الموظف</label>
             <select name="employee_id" required>
                 {employee_options}
             </select>
 
-            <label>
-                اسم الدورة
-            </label>
+            <label>المسمى الوظيفي / الإدارة</label>
+            <div id="employee_info" class="card" style="margin:0 0 12px;">اختر الموظف لعرض المسمى الوظيفي والإدارة.</div>
 
+            <label>اسم الدورة</label>
             <select name="course_id" required>
                 {course_options}
             </select>
 
-            <label>
-                التقييم العام
-            </label>
-
-            <select name="rating" required>
-
-                <option value="">
-                    اختر التقييم
-                </option>
-
-                <option value="1">
-                    1 - ضعيف
-                </option>
-
-                <option value="2">
-                    2 - مقبول
-                </option>
-
-                <option value="3">
-                    3 - جيد
-                </option>
-
-                <option value="4">
-                    4 - جيد جداً
-                </option>
-
-                <option value="5">
-                    5 - ممتاز
-                </option>
-
+            <label>الحضور</label>
+            <select name="attendance_status">
+                <option value="">اختر حالة الحضور</option>
+                <option value="حاضر">حاضر</option>
+                <option value="حاضر جزئياً">حاضر جزئياً</option>
+                <option value="غائب">غائب</option>
             </select>
 
-            <label>
-                نقاط القوة / مستوى الاستفادة
-            </label>
+            <h3>عناصر التقييم</h3>
 
-            <textarea
-                name="strengths"
-                rows="4"
-                placeholder="اكتب نقاط القوة ومستوى استفادة الموظف من الدورة"
-            ></textarea>
+            <label>المشاركة والتفاعل</label>
+            <select name="participation" required>
+                <option value="">اختر التقييم</option>
+                <option value="1">1 - ضعيف</option>
+                <option value="2">2 - مقبول</option>
+                <option value="3">3 - جيد</option>
+                <option value="4">4 - جيد جداً</option>
+                <option value="5">5 - ممتاز</option>
+            </select>
 
-            <label>
-                ملاحظات وتوصيات
-            </label>
+            <label>استيعاب محتوى الدورة</label>
+            <select name="comprehension" required>
+                <option value="">اختر التقييم</option>
+                <option value="1">1 - ضعيف</option>
+                <option value="2">2 - مقبول</option>
+                <option value="3">3 - جيد</option>
+                <option value="4">4 - جيد جداً</option>
+                <option value="5">5 - ممتاز</option>
+            </select>
 
-            <textarea
-                name="notes"
-                rows="4"
-                placeholder="اكتب الملاحظات والتوصيات"
-            ></textarea>
+            <label>القدرة على تطبيق ما تم تعلمه</label>
+            <select name="application" required>
+                <option value="">اختر التقييم</option>
+                <option value="1">1 - ضعيف</option>
+                <option value="2">2 - مقبول</option>
+                <option value="3">3 - جيد</option>
+                <option value="4">4 - جيد جداً</option>
+                <option value="5">5 - ممتاز</option>
+            </select>
 
-            <button type="submit">
-                💾 حفظ تقييم الموظف
-            </button>
+            <label>مدى الاستفادة من الدورة</label>
+            <select name="benefit" required>
+                <option value="">اختر التقييم</option>
+                <option value="1">1 - ضعيف</option>
+                <option value="2">2 - مقبول</option>
+                <option value="3">3 - جيد</option>
+                <option value="4">4 - جيد جداً</option>
+                <option value="5">5 - ممتاز</option>
+            </select>
 
+            <label>الالتزام والانضباط</label>
+            <select name="discipline" required>
+                <option value="">اختر التقييم</option>
+                <option value="1">1 - ضعيف</option>
+                <option value="2">2 - مقبول</option>
+                <option value="3">3 - جيد</option>
+                <option value="4">4 - جيد جداً</option>
+                <option value="5">5 - ممتاز</option>
+            </select>
+
+            <label>نقاط القوة / مستوى الاستفادة</label>
+            <textarea name="strengths" rows="4" placeholder="اكتب نقاط القوة ومستوى استفادة الموظف من الدورة"></textarea>
+
+            <label>ملاحظات وتوصيات</label>
+            <textarea name="notes" rows="4" placeholder="اكتب الملاحظات والتوصيات"></textarea>
+
+            <div class="card">
+                <strong>التقييم النهائي من 100 والتقدير يتم حسابهما تلقائياً بعد الحفظ.</strong>
+            </div>
+
+            <button type="submit">💾 حفظ تقييم الموظف</button>
         </form>
 
+        <p class="card" style="margin-top:12px;">سيتم حفظ الإدارة والمسمى الوظيفي مع التقييم وعرضهما في سجل التقييمات.</p>
     </div>
+
+    <h2>📋 التقييمات المسجلة</h2>
     """
 
     table = """
-    <h3>
-        📋 التقييمات المسجلة
-    </h3>
-
+    <div style="overflow-x:auto;">
     <table>
-
         <tr>
             <th>م</th>
             <th>اسم الموظف</th>
+            <th>الإدارة</th>
+            <th>المسمى الوظيفي</th>
             <th>اسم الدورة</th>
-            <th>التقييم</th>
+            <th>الحضور</th>
+            <th>المشاركة</th>
+            <th>الاستيعاب</th>
+            <th>التطبيق</th>
+            <th>الاستفادة</th>
+            <th>الانضباط</th>
+            <th>النتيجة /100</th>
+            <th>التقدير</th>
             <th>نقاط القوة / الاستفادة</th>
             <th>الملاحظات والتوصيات</th>
             <th>التاريخ</th>
+            <th>إجراء</th>
         </tr>
     """
 
     if evaluation_rows:
-
-        for index, row in enumerate(
-            evaluation_rows,
-            start=1
-        ):
-
+        for index, row in enumerate(evaluation_rows, start=1):
             table += f"""
             <tr>
-
-                <td>
-                    {index}
-                </td>
-
-                <td>
-                    {row["employee_name"]}
-                </td>
-
-                <td>
-                    {row["course_title"]}
-                </td>
-
-                <td>
-                    {row["rating"]}/5
-                </td>
-
-                <td>
-                    {row["strengths"] or ""}
-                </td>
-
-                <td>
-                    {row["notes"] or ""}
-                </td>
-
-                <td>
-                    {row["created_at"]}
-                </td>
-
+                <td>{index}</td>
+                <td>{row["employee_name"]}</td>
+                <td>{row["department"] or ""}</td>
+                <td>{row["job"] or ""}</td>
+                <td>{row["course_title"]}</td>
+                <td>{row["attendance_status"] or ""}</td>
+                <td>{row["participation"] or ""}/5</td>
+                <td>{row["comprehension"] or ""}/5</td>
+                <td>{row["application"] or ""}/5</td>
+                <td>{row["benefit"] or ""}/5</td>
+                <td>{row["discipline"] or ""}/5</td>
+                <td>{row["final_score"] if row["final_score"] is not None else ""}</td>
+                <td>{row["grade"] or ""}</td>
+                <td>{row["strengths"] or ""}</td>
+                <td>{row["notes"] or ""}</td>
+                <td>{row["created_at"]}</td>
+                <td><a href="/evaluations/edit/{row["id"]}">تعديل</a></td>
             </tr>
             """
-
     else:
+        table += '<tr><td colspan="17">لا توجد تقييمات مسجلة حتى الآن.</td></tr>'
 
-        table += """
-        <tr>
+    table += "</table></div>"
 
-            <td colspan="7">
-                لا توجد تقييمات مسجلة حتى الآن.
-            </td>
-
-        </tr>
+    summary_rows = q(
         """
-
-    table += "</table>"
-
-    return page(
-        "تقييم الموظفين",
-        form + table
+        SELECT
+            c.title AS course_title,
+            COUNT(v.id) AS evaluation_count,
+            ROUND(AVG(v.final_score)::numeric, 1) AS average_score,
+            MAX(v.final_score) AS highest_score,
+            MIN(v.final_score) AS lowest_score
+        FROM evaluations v
+        JOIN courses c ON c.id=v.course_id
+        GROUP BY c.id, c.title
+        ORDER BY c.id DESC
+        """
     )
+
+    summary = """
+    <h2>📊 ملخص تقييم الدورات</h2>
+    <div style="overflow-x:auto;">
+    <table>
+        <tr>
+            <th>اسم الدورة</th>
+            <th>عدد التقييمات</th>
+            <th>متوسط التقييم</th>
+            <th>أعلى تقييم</th>
+            <th>أقل تقييم</th>
+        </tr>
+    """
+    if summary_rows:
+        for row in summary_rows:
+            summary += f"""
+            <tr>
+                <td>{row["course_title"]}</td>
+                <td>{row["evaluation_count"]}</td>
+                <td>{row["average_score"]}/100</td>
+                <td>{row["highest_score"]}/100</td>
+                <td>{row["lowest_score"]}/100</td>
+            </tr>
+            """
+    else:
+        summary += '<tr><td colspan="5">لا توجد بيانات تقييم حتى الآن.</td></tr>'
+    summary += "</table></div>"
+
+    return page("تقييم الموظفين", form + table + summary)
+
+
+@app.route("/evaluations/edit/<int:evaluation_id>", methods=["GET", "POST"])
+@admin_required
+def edit_evaluation(evaluation_id):
+
+    existing = q(
+        """
+        SELECT * FROM evaluations WHERE id=?
+        """,
+        (evaluation_id,),
+        one=True
+    )
+
+    if not existing:
+        flash("التقييم المطلوب غير موجود.")
+        return redirect(url_for("evaluations"))
+
+    employees_rows = q(
+        """SELECT id, name, department, job FROM employees WHERE username<>? ORDER BY name""",
+        (ADMIN_EMAIL,)
+    )
+    courses_rows = q("""SELECT id, title FROM courses ORDER BY id DESC""")
+
+    if request.method == "POST":
+        attendance_status = request.form.get("attendance_status", "").strip()
+        strengths = request.form.get("strengths", "").strip()
+        notes = request.form.get("notes", "").strip()
+        values = {}
+        try:
+            for field in ["participation", "comprehension", "application", "benefit", "discipline"]:
+                value = int(request.form.get(field, "0").strip())
+                if value < 1 or value > 5:
+                    raise ValueError
+                values[field] = value
+        except ValueError:
+            flash("يرجى اختيار تقييم صحيح من 1 إلى 5 لجميع عناصر التقييم.")
+            return redirect(url_for("edit_evaluation", evaluation_id=evaluation_id))
+
+        final_score = round(sum(values.values()) / 5 * 20)
+        if final_score >= 90:
+            grade = "ممتاز"
+        elif final_score >= 80:
+            grade = "جيد جداً"
+        elif final_score >= 70:
+            grade = "جيد"
+        elif final_score >= 60:
+            grade = "مقبول"
+        else:
+            grade = "ضعيف"
+
+        q(
+            """
+            UPDATE evaluations SET
+                attendance_status=?, participation=?, comprehension=?, application=?,
+                benefit=?, discipline=?, final_score=?, grade=?, rating=?, strengths=?, notes=?
+            WHERE id=?
+            """,
+            (attendance_status, values["participation"], values["comprehension"], values["application"],
+             values["benefit"], values["discipline"], final_score, grade, round(final_score/20), strengths, notes, evaluation_id),
+            commit=True
+        )
+        flash("تم تعديل تقييم الموظف بنجاح.")
+        return redirect(url_for("evaluations"))
+
+    employee_options = ""
+    for row in employees_rows:
+        selected = " selected" if row["id"] == existing["employee_id"] else ""
+        employee_options += f'<option value="{row["id"]}"{selected}>{row["name"]}</option>'
+
+    course_options = ""
+    for row in courses_rows:
+        selected = " selected" if row["id"] == existing["course_id"] else ""
+        course_options += f'<option value="{row["id"]}"{selected}>{row["title"]}</option>'
+
+    def opts(current):
+        labels = {1:"ضعيف",2:"مقبول",3:"جيد",4:"جيد جداً",5:"ممتاز"}
+        html = '<option value="">اختر التقييم</option>'
+        for n, label in labels.items():
+            selected = " selected" if current == n else ""
+            html += f'<option value="{n}"{selected}>{n} - {label}</option>'
+        return html
+
+    body=f"""
+    <div class="card"><h2>✏️ تعديل تقييم الموظف</h2><p>تعديل التقييم المحفوظ مع الاحتفاظ بباقي بيانات النظام.</p></div>
+    <div class="form"><form method="post">
+        <label>اسم الموظف</label><select disabled>{employee_options}</select>
+        <label>اسم الدورة</label><select disabled>{course_options}</select>
+        <label>الحضور</label><select name="attendance_status">
+            <option value="">اختر حالة الحضور</option>
+            <option value="حاضر" {"selected" if existing["attendance_status"]=="حاضر" else ""}>حاضر</option>
+            <option value="حاضر جزئياً" {"selected" if existing["attendance_status"]=="حاضر جزئياً" else ""}>حاضر جزئياً</option>
+            <option value="غائب" {"selected" if existing["attendance_status"]=="غائب" else ""}>غائب</option>
+        </select>
+        <label>المشاركة والتفاعل</label><select name="participation" required>{opts(existing["participation"])}</select>
+        <label>استيعاب محتوى الدورة</label><select name="comprehension" required>{opts(existing["comprehension"])}</select>
+        <label>القدرة على تطبيق ما تم تعلمه</label><select name="application" required>{opts(existing["application"])}</select>
+        <label>مدى الاستفادة من الدورة</label><select name="benefit" required>{opts(existing["benefit"])}</select>
+        <label>الالتزام والانضباط</label><select name="discipline" required>{opts(existing["discipline"])}</select>
+        <label>نقاط القوة / مستوى الاستفادة</label><textarea name="strengths" rows="4">{existing["strengths"] or ""}</textarea>
+        <label>ملاحظات وتوصيات</label><textarea name="notes" rows="4">{existing["notes"] or ""}</textarea>
+        <button type="submit">💾 حفظ التعديل</button>
+        <a href="/evaluations" style="display:block;text-align:center;margin-top:12px;">العودة إلى التقييمات</a>
+    </form></div>
+    """
+    return page("تعديل تقييم الموظف", body)
 
 
 # ============================================================
@@ -5299,13 +5446,20 @@ def employee_portal():
         """
         SELECT
             v.rating,
+            v.attendance_status,
+            v.participation,
+            v.comprehension,
+            v.application,
+            v.benefit,
+            v.discipline,
+            v.final_score,
+            v.grade,
             v.strengths,
             v.notes,
             v.created_at,
             c.title AS course_title
         FROM evaluations v
-        JOIN courses c
-            ON c.id=v.course_id
+        JOIN courses c ON c.id=v.course_id
         WHERE v.employee_id=?
         ORDER BY v.id DESC
         """,
@@ -5319,40 +5473,24 @@ def employee_portal():
     """
 
     if evaluation_rows:
-
         for evaluation in evaluation_rows:
-
             evaluations_html += f"""
             <div class="card">
-
-                <h3>
-                    {evaluation["course_title"]}
-                </h3>
-
-                <p>
-                    <strong>التقييم العام:</strong>
-                    {evaluation["rating"]}/5
-                </p>
-
-                <p>
-                    <strong>نقاط القوة / مستوى الاستفادة:</strong>
-                    {evaluation["strengths"] or "لا توجد ملاحظات مسجلة."}
-                </p>
-
-                <p>
-                    <strong>الملاحظات والتوصيات:</strong>
-                    {evaluation["notes"] or "لا توجد ملاحظات مسجلة."}
-                </p>
-
-                <small>
-                    {evaluation["created_at"]}
-                </small>
-
+                <h3>{evaluation["course_title"]}</h3>
+                <p><strong>الحضور:</strong> {evaluation["attendance_status"] or "غير محدد"}</p>
+                <p><strong>المشاركة والتفاعل:</strong> {evaluation["participation"] or ""}/5</p>
+                <p><strong>استيعاب محتوى الدورة:</strong> {evaluation["comprehension"] or ""}/5</p>
+                <p><strong>القدرة على التطبيق:</strong> {evaluation["application"] or ""}/5</p>
+                <p><strong>مدى الاستفادة:</strong> {evaluation["benefit"] or ""}/5</p>
+                <p><strong>الالتزام والانضباط:</strong> {evaluation["discipline"] or ""}/5</p>
+                <p><strong>التقييم النهائي:</strong> {evaluation["final_score"] if evaluation["final_score"] is not None else ""}/100</p>
+                <p><strong>التقدير:</strong> {evaluation["grade"] or ""}</p>
+                <p><strong>نقاط القوة / مستوى الاستفادة:</strong> {evaluation["strengths"] or "لا توجد ملاحظات مسجلة."}</p>
+                <p><strong>الملاحظات والتوصيات:</strong> {evaluation["notes"] or "لا توجد ملاحظات مسجلة."}</p>
+                <small>{evaluation["created_at"]}</small>
             </div>
             """
-
     else:
-
         evaluations_html += """
         <div class="empty">
             لا توجد تقييمات مسجلة لك حتى الآن.
