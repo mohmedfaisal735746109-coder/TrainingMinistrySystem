@@ -5270,4 +5270,1742 @@ def training_needs():
         else:
 
             flash(
-          
+                "يرجى إدخال دورة تدريبية واحدة على الأقل"
+            )
+
+        return redirect(
+            url_for("training_needs")
+        )
+
+    rows = q(
+        """
+        SELECT *
+        FROM training_needs
+        WHERE employee_id=?
+        ORDER BY id DESC
+        """,
+        (employee_id,)
+    )
+
+    form = """
+    <div class="card">
+
+        <h3>
+            استبانة تحديد الاحتياج التدريبي
+        </h3>
+
+        <p>
+            يرجى كتابة الدورات التدريبية التي تحتاجها،
+            وتحديد الأولوية وسبب الاحتياج لكل دورة.
+        </p>
+
+    </div>
+
+    <form method="post">
+
+        <div class="form">
+
+            <h3>
+                الدورة الأولى
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+        <div class="form">
+
+            <h3>
+                الدورة الثانية
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+        <div class="form">
+
+            <h3>
+                الدورة الثالثة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+        <div class="form">
+
+            <h3>
+                الدورة الرابعة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+        <div class="form">
+
+            <h3>
+                الدورة الخامسة
+            </h3>
+
+            <input
+                name="course_name"
+                placeholder="اسم الدورة التدريبية المطلوبة"
+            >
+
+            <select name="priority">
+
+                <option value="">
+                    اختر الأولوية
+                </option>
+
+                <option value="عالية">
+                    عالية
+                </option>
+
+                <option value="متوسطة">
+                    متوسطة
+                </option>
+
+                <option value="منخفضة">
+                    منخفضة
+                </option>
+
+            </select>
+
+            <textarea
+                name="reason"
+                rows="3"
+                placeholder="سبب الاحتياج لهذه الدورة"
+            ></textarea>
+
+            <textarea
+                name="notes"
+                rows="2"
+                placeholder="ملاحظات إضافية"
+            ></textarea>
+
+        </div>
+
+        <button type="submit">
+            إرسال الاستبانة
+        </button>
+
+    </form>
+    """
+
+    previous = """
+    <h3>
+        طلبات التدريب السابقة
+    </h3>
+
+    <table>
+
+        <tr>
+            <th>الدورة المطلوبة</th>
+            <th>الأولوية</th>
+            <th>سبب الاحتياج</th>
+            <th>الملاحظات</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+        </tr>
+    """
+
+    if rows:
+
+        for row in rows:
+
+            previous += f"""
+            <tr>
+
+                <td>
+                    {row["course_name"]}
+                </td>
+
+                <td>
+                    {row["priority"] or ""}
+                </td>
+
+                <td>
+                    {row["reason"] or ""}
+                </td>
+
+                <td>
+                    {row["notes"] or ""}
+                </td>
+
+                <td>
+                    {row["status"] or "جديد"}
+                </td>
+
+                <td>
+                    {row["created_at"]}
+                </td>
+
+            </tr>
+            """
+
+    else:
+
+        previous += """
+        <tr>
+
+            <td colspan="6">
+                لم يتم إرسال أي احتياج تدريبي حتى الآن.
+            </td>
+
+        </tr>
+        """
+
+    previous += "</table>"
+
+    return page(
+        "استبانة الاحتياج التدريبي",
+        form + previous
+    )
+
+
+# ============================================================
+# إدارة استبانة الاحتياج التدريبي للمدير
+# ============================================================
+
+@app.route(
+    "/training-needs/admin",
+    methods=["GET", "POST"]
+)
+@admin_required
+def admin_training_needs():
+
+    if request.method == "POST":
+
+        need_id = request.form.get(
+            "need_id",
+            ""
+        ).strip()
+
+        status = request.form.get(
+            "status",
+            "جديد"
+        ).strip()
+
+        allowed_statuses = [
+            "جديد",
+            "قيد الدراسة",
+            "معتمد",
+            "غير معتمد"
+        ]
+
+        if (
+            need_id
+            and status in allowed_statuses
+        ):
+
+            q(
+                """
+                UPDATE training_needs
+                SET status=?
+                WHERE id=?
+                """,
+                (
+                    status,
+                    need_id
+                ),
+                commit=True
+            )
+
+            flash(
+                "تم تحديث حالة طلب التدريب"
+            )
+
+        else:
+
+            flash(
+                "بيانات تحديث الحالة غير صحيحة"
+            )
+
+        return redirect(
+            url_for("admin_training_needs")
+        )
+
+    rows = q(
+        """
+        SELECT
+            t.*,
+            e.name AS employee,
+            e.department AS department,
+            e.job AS job
+        FROM training_needs t
+        JOIN employees e
+            ON e.id = t.employee_id
+        ORDER BY t.id DESC
+        """
+    )
+
+    table = """
+    <div class="card">
+
+        <h3>
+            استبانة الاحتياج التدريبي للموظفين
+        </h3>
+
+        <p>
+            من خلال هذه الصفحة يمكن للإدارة الاطلاع
+            على الدورات التي طلبها الموظفون ومراجعة
+            الاحتياجات التدريبية وتحديث حالة كل طلب.
+        </p>
+
+    </div>
+
+    <table>
+
+        <tr>
+
+            <th>الموظف</th>
+            <th>الإدارة</th>
+            <th>المسمى الوظيفي</th>
+            <th>الدورة المطلوبة</th>
+            <th>الأولوية</th>
+            <th>سبب الاحتياج</th>
+            <th>الملاحظات</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+            <th>تحديث الحالة</th>
+
+        </tr>
+    """
+
+    if rows:
+
+        for row in rows:
+
+            current_status = (
+                row["status"]
+                or "جديد"
+            )
+
+            selected_new = (
+                "selected"
+                if current_status == "جديد"
+                else ""
+            )
+
+            selected_study = (
+                "selected"
+                if current_status == "قيد الدراسة"
+                else ""
+            )
+
+            selected_approved = (
+                "selected"
+                if current_status == "معتمد"
+                else ""
+            )
+
+            selected_rejected = (
+                "selected"
+                if current_status == "غير معتمد"
+                else ""
+            )
+
+            table += f"""
+            <tr>
+
+                <td>
+                    {row["employee"]}
+                </td>
+
+                <td>
+                    {row["department"] or ""}
+                </td>
+
+                <td>
+                    {row["job"] or ""}
+                </td>
+
+                <td>
+                    {row["course_name"]}
+                </td>
+
+                <td>
+                    {row["priority"] or ""}
+                </td>
+
+                <td>
+                    {row["reason"] or ""}
+                </td>
+
+                <td>
+                    {row["notes"] or ""}
+                </td>
+
+                <td>
+                    {current_status}
+                </td>
+
+                <td>
+                    {row["created_at"]}
+                </td>
+
+                <td>
+
+                    <form method="post">
+
+                        <input
+                            type="hidden"
+                            name="need_id"
+                            value="{row["id"]}"
+                        >
+
+                        <select name="status">
+
+                            <option
+                                value="جديد"
+                                {selected_new}
+                            >
+                                جديد
+                            </option>
+
+                            <option
+                                value="قيد الدراسة"
+                                {selected_study}
+                            >
+                                قيد الدراسة
+                            </option>
+
+                            <option
+                                value="معتمد"
+                                {selected_approved}
+                            >
+                                معتمد
+                            </option>
+
+                            <option
+                                value="غير معتمد"
+                                {selected_rejected}
+                            >
+                                غير معتمد
+                            </option>
+
+                        </select>
+
+                        <button type="submit">
+                            تحديث
+                        </button>
+
+                    </form>
+
+                </td>
+
+            </tr>
+            """
+
+    else:
+
+        table += """
+        <tr>
+
+            <td colspan="10">
+                لا توجد طلبات احتياج تدريبي حتى الآن.
+            </td>
+
+        </tr>
+        """
+
+    table += "</table>"
+
+    return page(
+        "إدارة الاحتياجات التدريبية",
+        table
+    )
+
+
+
+# ============================================================
+# تقييمات الموظفين: أدوات مساعدة
+# ============================================================
+
+def _parse_course_date(value):
+
+    if not value:
+        return None
+
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+
+def _rating_options(selected=""):
+
+    options = ""
+
+    for value in ["ممتاز", "جيد جداً", "جيد", "مقبول", "ضعيف"]:
+        selected_html = " selected" if value == selected else ""
+        options += f'<option value="{value}"{selected_html}>{value}</option>'
+
+    return options
+
+
+def _score_rating(score):
+
+    if score is None:
+        return ""
+
+    try:
+        score = int(score)
+    except Exception:
+        return ""
+
+    if score >= 90:
+        return "ممتاز"
+    if score >= 80:
+        return "جيد جداً"
+    if score >= 70:
+        return "جيد"
+    if score >= 60:
+        return "مقبول"
+    return "ضعيف"
+
+
+# ============================================================
+# تقييمات الموظف في بوابته
+# ============================================================
+
+@app.route("/employee/evaluations", methods=["GET", "POST"])
+@emp_required
+def employee_evaluations():
+
+    employee_id = session.get("employee_id")
+
+    employee = q(
+        "SELECT * FROM employees WHERE id=?",
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+        session.clear()
+        return redirect(url_for("employee_login"))
+
+    # إنشاء سجل التقييم تلقائياً لكل دورة تمت الموافقة على تسجيل الموظف فيها.
+    approved_courses = q(
+        """
+        SELECT c.*
+        FROM courses c
+        JOIN course_registrations cr ON cr.course_id=c.id
+        WHERE cr.employee_id=?
+        AND cr.status='approved'
+        ORDER BY c.id DESC
+        """,
+        (employee_id,)
+    )
+
+    for course in approved_courses:
+        q(
+            """
+            INSERT INTO training_evaluations(employee_id, course_id)
+            VALUES(?, ?)
+            ON CONFLICT(employee_id, course_id) DO NOTHING
+            """,
+            (employee_id, course["id"]),
+            commit=True
+        )
+
+    # التقييم القبلي
+    if request.method == "POST" and request.form.get("action") == "pre":
+
+        course_id = request.form.get("course_id", "").strip()
+        course = q("SELECT * FROM courses WHERE id=?", (course_id,), one=True)
+
+        if not course:
+            flash("الدورة المطلوبة غير موجودة.")
+            return redirect(url_for("employee_evaluations"))
+
+        registration = q(
+            """
+            SELECT id FROM course_registrations
+            WHERE employee_id=? AND course_id=? AND status='approved'
+            """,
+            (employee_id, course_id),
+            one=True
+        )
+
+        if not registration:
+            flash("لا يمكنك تقييم دورة لم تتم الموافقة على تسجيلك فيها.")
+            return redirect(url_for("employee_evaluations"))
+
+        start_date = _parse_course_date(course["start_date"])
+        if start_date and date.today() > start_date:
+            flash("التقييم القبلي مخصص لما قبل بدء الدورة.")
+            return redirect(url_for("employee_evaluations"))
+
+        q(
+            """
+            UPDATE training_evaluations SET
+                pre_completed_at=?,
+                pre_current_knowledge=?,
+                pre_experience=?,
+                pre_confidence=?,
+                pre_expectations=?,
+                pre_goals=?,
+                pre_needs=?
+            WHERE employee_id=? AND course_id=?
+            """,
+            (
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+                request.form.get("pre_current_knowledge", "").strip(),
+                request.form.get("pre_experience", "").strip(),
+                request.form.get("pre_confidence", "").strip(),
+                request.form.get("pre_expectations", "").strip(),
+                request.form.get("pre_goals", "").strip(),
+                request.form.get("pre_needs", "").strip(),
+                employee_id,
+                course_id
+            ),
+            commit=True
+        )
+
+        flash(f"تم إرسال التقييم القبلي لدورة «{course['title']}» بنجاح.")
+        return redirect(url_for("employee_evaluations"))
+
+    # التقييم البعدي للموظف، ويشمل أيضاً تقييمه الذاتي لعناصر التقييم التي سيستخدمها المدير لاحقاً.
+    if request.method == "POST" and request.form.get("action") == "post":
+
+        course_id = request.form.get("course_id", "").strip()
+        course = q("SELECT * FROM courses WHERE id=?", (course_id,), one=True)
+
+        if not course:
+            flash("الدورة المطلوبة غير موجودة.")
+            return redirect(url_for("employee_evaluations"))
+
+        registration = q(
+            """
+            SELECT id FROM course_registrations
+            WHERE employee_id=? AND course_id=? AND status='approved'
+            """,
+            (employee_id, course_id),
+            one=True
+        )
+
+        if not registration:
+            flash("لا يمكنك تقييم دورة لم تتم الموافقة على تسجيلك فيها.")
+            return redirect(url_for("employee_evaluations"))
+
+        end_date = _parse_course_date(course["end_date"])
+        if end_date and date.today() < end_date:
+            flash("لا يمكن إرسال التقييم البعدي قبل انتهاء الدورة.")
+            return redirect(url_for("employee_evaluations"))
+
+        evaluation = q(
+            """
+            SELECT pre_completed_at FROM training_evaluations
+            WHERE employee_id=? AND course_id=?
+            """,
+            (employee_id, course_id),
+            one=True
+        )
+
+        if not evaluation or not evaluation["pre_completed_at"]:
+            flash("يرجى إكمال التقييم القبلي أولاً قبل إرسال التقييم البعدي.")
+            return redirect(url_for("employee_evaluations"))
+
+        q(
+            """
+            UPDATE training_evaluations SET
+                post_completed_at=?,
+                post_learning=?,
+                post_application=?,
+                post_benefit=?,
+                post_confidence=?,
+                post_change=?,
+                post_strengths=?,
+                post_challenges=?,
+                post_recommendations=?,
+                post_self_participation=?,
+                post_self_comprehension=?,
+                post_self_application=?,
+                post_self_discipline=?,
+                post_self_overall=?
+            WHERE employee_id=? AND course_id=?
+            """,
+            (
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+                request.form.get("post_learning", "").strip(),
+                request.form.get("post_application", "").strip(),
+                request.form.get("post_benefit", "").strip(),
+                request.form.get("post_confidence", "").strip(),
+                request.form.get("post_change", "").strip(),
+                request.form.get("post_strengths", "").strip(),
+                request.form.get("post_challenges", "").strip(),
+                request.form.get("post_recommendations", "").strip(),
+                request.form.get("post_self_participation", "").strip(),
+                request.form.get("post_self_comprehension", "").strip(),
+                request.form.get("post_self_application", "").strip(),
+                request.form.get("post_self_discipline", "").strip(),
+                request.form.get("post_self_overall", "").strip(),
+                employee_id,
+                course_id
+            ),
+            commit=True
+        )
+
+        flash(f"تم إرسال التقييم البعدي لدورة «{course['title']}» إلى الإدارة للمراجعة والتقييم النهائي.")
+        return redirect(url_for("employee_evaluations"))
+
+    rows = q(
+        """
+        SELECT
+            te.*,
+            c.title,
+            c.start_date,
+            c.end_date
+        FROM training_evaluations te
+        JOIN courses c ON c.id=te.course_id
+        WHERE te.employee_id=?
+        ORDER BY c.id DESC
+        """,
+        (employee_id,)
+    )
+
+    html = """
+    <div class="card">
+        <h2>تقييماتي قبل وبعد الدورات</h2>
+        <p>
+            التقييم القبلي يعبأ قبل دخول الدورة، والتقييم البعدي يعبأ بعد انتهاء الدورة.
+            بعد إرسال التقييم البعدي يصل إلى الإدارة لاستكمال التقييم النهائي للموظف.
+        </p>
+    </div>
+    """
+
+    if not rows:
+        html += '<div class="empty">لا توجد دورات تمت الموافقة على تسجيلك فيها حالياً.</div>'
+
+    for row in rows:
+        start_date = _parse_course_date(row["start_date"])
+        end_date = _parse_course_date(row["end_date"])
+        pre_done = bool(row["pre_completed_at"])
+        post_done = bool(row["post_completed_at"])
+        manager_done = bool(row["manager_completed_at"])
+
+        html += f"""
+        <div class="card">
+            <h3>📚 {row['title']}</h3>
+            <p><strong>تاريخ البداية:</strong> {row['start_date'] or 'غير محدد'}<br>
+            <strong>تاريخ النهاية:</strong> {row['end_date'] or 'غير محدد'}</p>
+
+            <div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;">
+                <strong>حالة التقييم:</strong><br>
+                {'✅ تم إرسال التقييم القبلي.' if pre_done else '⏳ التقييم القبلي لم يُرسل بعد.'}<br>
+                {'✅ تم إرسال التقييم البعدي.' if post_done else '⏳ التقييم البعدي لم يُرسل بعد.'}<br>
+                {'✅ تم استكمال التقييم النهائي من المدير.' if manager_done else '⏳ التقييم النهائي لدى الإدارة.'}
+            </div>
+        """
+
+        if not pre_done and (not start_date or date.today() <= start_date):
+            html += f"""
+            <h3>📝 أولاً: التقييم القبلي</h3>
+            <form method="post" class="form">
+                <input type="hidden" name="action" value="pre">
+                <input type="hidden" name="course_id" value="{row['course_id']}">
+
+                <label>مستوى المعرفة الحالي بالموضوع</label>
+                <select name="pre_current_knowledge" required>
+                    <option value="">اختر التقييم</option>
+                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
+                </select>
+
+                <label>الخبرة السابقة في موضوع الدورة</label>
+                <textarea name="pre_experience" placeholder="اذكر خبرتك السابقة"></textarea>
+
+                <label>مدى الثقة في تطبيق المهارات قبل الدورة</label>
+                <select name="pre_confidence" required>
+                    <option value="">اختر المستوى</option>
+                    <option>مرتفعة جداً</option><option>مرتفعة</option><option>متوسطة</option><option>منخفضة</option><option>منخفضة جداً</option>
+                </select>
+
+                <label>ما الذي تتوقع الاستفادة منه؟</label>
+                <textarea name="pre_expectations" required></textarea>
+
+                <label>أهدافك من حضور الدورة</label>
+                <textarea name="pre_goals" required></textarea>
+
+                <label>ما المهارات أو الجوانب التي تحتاج إلى تطويرها؟</label>
+                <textarea name="pre_needs"></textarea>
+
+                <button type="submit">إرسال التقييم القبلي</button>
+            </form>
+            """
+        elif not pre_done:
+            html += '<div class="alert">انتهى موعد التقييم القبلي لهذه الدورة، ولم يتم إرساله.</div>'
+
+        if pre_done and not post_done and (not end_date or date.today() >= end_date):
+            html += f"""
+            <h3>📋 ثانياً: التقييم البعدي بعد انتهاء الدورة</h3>
+            <form method="post" class="form">
+                <input type="hidden" name="action" value="post">
+                <input type="hidden" name="course_id" value="{row['course_id']}">
+
+                <label>ماذا تعلمت أو اكتسبت من الدورة؟</label>
+                <textarea name="post_learning" required></textarea>
+
+                <label>مدى قدرتك على تطبيق ما تعلمته</label>
+                <select name="post_application" required>
+                    <option value="">اختر المستوى</option>
+                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
+                </select>
+
+                <label>مدى الاستفادة من الدورة</label>
+                <select name="post_benefit" required>
+                    <option value="">اختر المستوى</option>
+                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
+                </select>
+
+                <label>مستوى الثقة في تطبيق المهارات بعد الدورة</label>
+                <select name="post_confidence" required>
+                    <option value="">اختر المستوى</option>
+                    <option>مرتفعة جداً</option><option>مرتفعة</option><option>متوسطة</option><option>منخفضة</option><option>منخفضة جداً</option>
+                </select>
+
+                <label>ما التغيير الذي طرأ على مستواك مقارنة بما قبل الدورة؟</label>
+                <textarea name="post_change" required></textarea>
+
+                <label>نقاط القوة ومستوى الاستفادة</label>
+                <textarea name="post_strengths" required></textarea>
+
+                <label>التحديات أو الجوانب التي ما زالت تحتاج إلى تطوير</label>
+                <textarea name="post_challenges"></textarea>
+
+                <label>ملاحظات وتوصيات</label>
+                <textarea name="post_recommendations"></textarea>
+
+                <h3>📊 التقييم الذاتي لعناصر التقييم التي سيعتمد عليها المدير</h3>
+                <p>هذه الإجابات تمثل تقييمك الذاتي، وستظهر للمدير مع التقييم البعدي ليقوم بالتقييم النهائي.</p>
+
+                <label>المشاركة والتفاعل</label>
+                <select name="post_self_participation" required>{_rating_options()}</select>
+
+                <label>استيعاب محتوى الدورة</label>
+                <select name="post_self_comprehension" required>{_rating_options()}</select>
+
+                <label>القدرة على تطبيق التدريب</label>
+                <select name="post_self_application" required>{_rating_options()}</select>
+
+                <label>الالتزام والانضباط</label>
+                <select name="post_self_discipline" required>{_rating_options()}</select>
+
+                <label>التقييم الذاتي العام من 100</label>
+                <input type="number" name="post_self_overall" min="0" max="100" required placeholder="من 100">
+
+                <button type="submit">إرسال التقييم البعدي إلى الإدارة</button>
+            </form>
+            """
+        elif pre_done and not post_done:
+            html += '<div class="alert">سيظهر التقييم البعدي بعد انتهاء الدورة.</div>'
+
+        if post_done:
+            html += f"""
+            <div class="card" style="background:#f8fafc;">
+                <h3>📨 تم إرسال التقييم البعدي</h3>
+                <p>تم إرسال التقييم البعدي والتقييم الذاتي إلى الإدارة لاستكمال التقييم النهائي.</p>
+                <p><strong>التقييم الذاتي العام:</strong> {row['post_self_overall'] or 'غير محدد'} / 100</p>
+            </div>
+            """
+
+        if manager_done:
+            html += f"""
+            <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;">
+                <strong>النتيجة النهائية من المدير:</strong> {row['manager_overall'] or '—'} / 100
+                — {row['manager_rating'] or '—'}
+            </div>
+            """
+
+        html += "</div>"
+
+    return page("تقييماتي قبل وبعد الدورات", html)
+
+
+# ============================================================
+# إدارة التقييمات لدى المدير
+# ============================================================
+
+@app.route("/admin/evaluations")
+@admin_required
+def admin_evaluations():
+
+    rows = q(
+        """
+        SELECT
+            te.*,
+            e.name AS employee_name,
+            e.department,
+            e.job,
+            c.title AS course_title,
+            c.start_date,
+            c.end_date
+        FROM training_evaluations te
+        JOIN employees e ON e.id=te.employee_id
+        JOIN courses c ON c.id=te.course_id
+        ORDER BY te.id DESC
+        """
+    )
+
+    pending_post = sum(1 for r in rows if r["post_completed_at"] and not r["manager_completed_at"])
+
+    html = f"""
+    <div class="card">
+        <h2>📊 تقييم الموظفين قبل وبعد الدورات</h2>
+        <p>هنا تصل التقييمات القبلية والبعدية التي عبأها الموظفون، ثم تستكمل التقييم النهائي من المدير.</p>
+        <div class="alert">التقييمات البعدية بانتظار تقييم المدير النهائي: <strong>{pending_post}</strong></div>
+    </div>
+    """
+
+    if not rows:
+        html += '<div class="empty">لا توجد تقييمات حتى الآن.</div>'
+        return page("تقييم الموظفين", html)
+
+    table = """
+    <table>
+        <tr>
+            <th>الموظف</th>
+            <th>الدورة</th>
+            <th>القبلي</th>
+            <th>البعدي</th>
+            <th>التقييم النهائي</th>
+            <th>الإجراء</th>
+        </tr>
+    """
+
+    for row in rows:
+        pre = "✅ مكتمل" if row["pre_completed_at"] else "⏳ لم يُرسل"
+        post = "✅ مكتمل" if row["post_completed_at"] else "⏳ لم يُرسل"
+        final = (f"{row['manager_overall']} / 100 — {row['manager_rating'] or ''}" if row["manager_completed_at"] else "⏳ بانتظار المدير")
+        table += f"""
+        <tr>
+            <td>{row['employee_name']}</td>
+            <td>{row['course_title']}</td>
+            <td>{pre}</td>
+            <td>{post}</td>
+            <td>{final}</td>
+            <td><a class="btn" href="/admin/evaluations/{row['id']}">فتح التقييم</a></td>
+        </tr>
+        """
+
+    table += "</table>"
+    return page("تقييم الموظفين", html + table)
+
+
+@app.route("/admin/evaluations/<int:evaluation_id>", methods=["GET", "POST"])
+@admin_required
+def admin_evaluation_detail(evaluation_id):
+
+    row = q(
+        """
+        SELECT
+            te.*,
+            e.name AS employee_name,
+            e.department,
+            e.job,
+            c.title AS course_title,
+            c.start_date,
+            c.end_date
+        FROM training_evaluations te
+        JOIN employees e ON e.id=te.employee_id
+        JOIN courses c ON c.id=te.course_id
+        WHERE te.id=?
+        """,
+        (evaluation_id,),
+        one=True
+    )
+
+    if not row:
+        flash("التقييم المطلوب غير موجود.")
+        return redirect(url_for("admin_evaluations"))
+
+    if request.method == "POST":
+        overall_raw = request.form.get("manager_overall", "").strip()
+        try:
+            overall = int(overall_raw)
+        except Exception:
+            overall = -1
+
+        if overall < 0 or overall > 100:
+            flash("يجب أن يكون التقييم النهائي من 0 إلى 100.")
+            return redirect(url_for("admin_evaluation_detail", evaluation_id=evaluation_id))
+
+        q(
+            """
+            UPDATE training_evaluations SET
+                manager_completed_at=?,
+                manager_attendance=?,
+                manager_participation=?,
+                manager_comprehension=?,
+                manager_application=?,
+                manager_discipline=?,
+                manager_overall=?,
+                manager_rating=?,
+                manager_notes=?
+            WHERE id=?
+            """,
+            (
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+                request.form.get("manager_attendance", "").strip(),
+                request.form.get("manager_participation", "").strip(),
+                request.form.get("manager_comprehension", "").strip(),
+                request.form.get("manager_application", "").strip(),
+                request.form.get("manager_discipline", "").strip(),
+                overall,
+                _score_rating(overall),
+                request.form.get("manager_notes", "").strip(),
+                evaluation_id
+            ),
+            commit=True
+        )
+
+        flash(f"تم حفظ التقييم النهائي للموظف {row['employee_name']} بنجاح.")
+        return redirect(url_for("admin_evaluation_detail", evaluation_id=evaluation_id))
+
+    def val(name):
+        return row[name] or ""
+
+    html = f"""
+    <div class="card">
+        <h2>تقييم الموظف: {row['employee_name']}</h2>
+        <p><strong>الإدارة:</strong> {row['department'] or '—'}<br>
+        <strong>المسمى الوظيفي:</strong> {row['job'] or '—'}<br>
+        <strong>الدورة:</strong> {row['course_title']}</p>
+    </div>
+
+    <div class="card">
+        <h2>📝 التقييم القبلي الذي عبأه الموظف</h2>
+        <p><strong>المعرفة الحالية:</strong> {val('pre_current_knowledge') or '—'}</p>
+        <p><strong>الخبرة السابقة:</strong><br>{val('pre_experience') or '—'}</p>
+        <p><strong>الثقة قبل الدورة:</strong> {val('pre_confidence') or '—'}</p>
+        <p><strong>التوقعات:</strong><br>{val('pre_expectations') or '—'}</p>
+        <p><strong>الأهداف:</strong><br>{val('pre_goals') or '—'}</p>
+        <p><strong>الاحتياجات:</strong><br>{val('pre_needs') or '—'}</p>
+    </div>
+
+    <div class="card">
+        <h2>📋 التقييم البعدي الذي عبأه الموظف</h2>
+        <p><strong>ما تعلمه:</strong><br>{val('post_learning') or '—'}</p>
+        <p><strong>القدرة على التطبيق:</strong> {val('post_application') or '—'}</p>
+        <p><strong>مدى الاستفادة:</strong> {val('post_benefit') or '—'}</p>
+        <p><strong>الثقة بعد الدورة:</strong> {val('post_confidence') or '—'}</p>
+        <p><strong>التغيير مقارنة بما قبل الدورة:</strong><br>{val('post_change') or '—'}</p>
+        <p><strong>نقاط القوة ومستوى الاستفادة:</strong><br>{val('post_strengths') or '—'}</p>
+        <p><strong>التحديات:</strong><br>{val('post_challenges') or '—'}</p>
+        <p><strong>الملاحظات والتوصيات:</strong><br>{val('post_recommendations') or '—'}</p>
+
+        <h3>التقييم الذاتي للموظف لعناصر تقييم المدير</h3>
+        <p>المشاركة والتفاعل: <strong>{val('post_self_participation') or '—'}</strong></p>
+        <p>استيعاب محتوى الدورة: <strong>{val('post_self_comprehension') or '—'}</strong></p>
+        <p>القدرة على تطبيق التدريب: <strong>{val('post_self_application') or '—'}</strong></p>
+        <p>الالتزام والانضباط: <strong>{val('post_self_discipline') or '—'}</strong></p>
+        <p>التقييم الذاتي العام: <strong>{val('post_self_overall') or '—'} / 100</strong></p>
+    </div>
+
+    <div class="card">
+        <h2>👨‍💼 التقييم النهائي للمدير</h2>
+        <p>راجع إجابات الموظف في التقييم القبلي والبعدي، ثم أكمل تقييمك النهائي أدناه.</p>
+        <form method="post" class="form">
+            <label>الحضور والانتظام</label>
+            <select name="manager_attendance" required>{_rating_options(val('manager_attendance'))}</select>
+
+            <label>المشاركة والتفاعل</label>
+            <select name="manager_participation" required>{_rating_options(val('manager_participation'))}</select>
+
+            <label>استيعاب محتوى الدورة</label>
+            <select name="manager_comprehension" required>{_rating_options(val('manager_comprehension'))}</select>
+
+            <label>القدرة على تطبيق التدريب</label>
+            <select name="manager_application" required>{_rating_options(val('manager_application'))}</select>
+
+            <label>الالتزام والانضباط</label>
+            <select name="manager_discipline" required>{_rating_options(val('manager_discipline'))}</select>
+
+            <label>التقييم النهائي من 100</label>
+            <input type="number" name="manager_overall" min="0" max="100" value="{row['manager_overall'] if row['manager_overall'] is not None else ''}" required>
+
+            <label>ملاحظات المدير وتوصياته</label>
+            <textarea name="manager_notes">{val('manager_notes')}</textarea>
+
+            <button type="submit">حفظ التقييم النهائي للموظف</button>
+        </form>
+    </div>
+
+    <a class="btn" href="/admin/evaluations" style="background:#666;margin-top:15px;">↩️ العودة إلى تقييمات الموظفين</a>
+    """
+
+    return page("التقييم النهائي للموظف", html)
+
+
+# ============================================================
+# بوابة الموظف
+# ============================================================
+
+@app.route("/employee")
+@emp_required
+def employee_portal():
+
+    employee_id = session.get(
+        "employee_id"
+    )
+
+    employee = q(
+        """
+        SELECT *
+        FROM employees
+        WHERE id=?
+        """,
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+
+        session.clear()
+
+        return redirect(
+            url_for("employee_login")
+        )
+
+    attendance_rows = q(
+        """
+        SELECT
+            a.*,
+            c.title AS course
+        FROM attendance a
+        JOIN courses c
+            ON c.id = a.course_id
+        WHERE a.employee_id=?
+        ORDER BY a.id DESC
+        """,
+        (employee_id,)
+    )
+
+    message_rows = q(
+        """
+        SELECT *
+        FROM messages
+        ORDER BY id DESC
+        """
+    )
+
+    # جلب تنبيهات الدورات التدريبية الجديدة
+    notification_rows = q(
+        """
+        SELECT *
+        FROM notifications
+        ORDER BY id DESC
+        LIMIT 10
+        """
+    )
+
+    # جلب الدورات التدريبية المتاحة للموظف وحالة تسجيله فيها
+    course_rows = q(
+        """
+        SELECT
+            c.*,
+            (
+                SELECT COUNT(*)
+                FROM course_registrations cr_count
+                WHERE cr_count.course_id=c.id
+                AND cr_count.status='approved'
+            ) AS registered_count,
+            (
+                SELECT cr_status.status
+                FROM course_registrations cr_status
+                WHERE cr_status.course_id=c.id
+                AND cr_status.employee_id=?
+                LIMIT 1
+            ) AS registration_status
+        FROM courses c
+        ORDER BY c.id DESC
+        """,
+        (employee_id,)
+    )
+
+    attendance_table = """
+    <table>
+
+        <tr>
+            <th>الدورة</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+        </tr>
+    """
+
+    if attendance_rows:
+
+        for row in attendance_rows:
+
+            attendance_table += f"""
+            <tr>
+
+                <td>
+                    {row["course"]}
+                </td>
+
+                <td>
+                    {row["status"]}
+                </td>
+
+                <td>
+                    {row["date"]}
+                </td>
+
+            </tr>
+            """
+
+    else:
+
+        attendance_table += """
+        <tr>
+
+            <td colspan="3">
+                لا توجد سجلات حضور حتى الآن.
+            </td>
+
+        </tr>
+        """
+
+    attendance_table += "</table>"
+
+    messages_html = ""
+
+    if message_rows:
+
+        for message in message_rows:
+
+            messages_html += f"""
+            <div class="card">
+
+                <h3>
+                    {message["title"]}
+                </h3>
+
+                <p>
+                    {message["body"]}
+                </p>
+
+                <small>
+                    {message["created_at"]}
+                </small>
+
+            </div>
+            """
+
+    else:
+
+        messages_html = """
+        <div class="empty">
+            لا توجد تعاميم حالياً.
+        </div>
+        """
+
+    # تنبيهات الدورات التدريبية الجديدة
+    notifications_html = ""
+
+    if notification_rows:
+
+        for notification in notification_rows:
+
+            notifications_html += f"""
+            <div
+                class="alert"
+                style="background:#eaf0f5;border-right:6px solid #123b5d;"
+            >
+
+                <strong>
+                    {notification["title"]}
+                </strong>
+
+                <br>
+
+                {notification["body"]}
+
+                <br>
+
+                <small>
+                    {notification["created_at"]}
+                </small>
+
+            </div>
+            """
+
+    else:
+
+        notifications_html = """
+        <div class="empty">
+            لا توجد دورات تدريبية جديدة حالياً.
+        </div>
+        """
+
+    # الدورات التدريبية والتسجيل فيها
+    courses_html = """
+    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
+
+    <div class="card">
+        <p>
+            يمكنك الاطلاع على بيانات كل دورة ثم التسجيل فيها مباشرة.
+            بعد التسجيل ستظهر لك حالة التسجيل ويمكنك إلغاء التسجيل عند الحاجة.
+        </p>
+    </div>
+    """
+
+    if course_rows:
+
+        for course in course_rows:
+
+            registered_count = int(
+                course["registered_count"] or 0
+            )
+
+            seats = int(
+                course["seats"] or 0
+            )
+
+            registration_status = (
+                course["registration_status"]
+                or ""
+            )
+
+            if registration_status == "approved":
+
+                action_html = f"""
+                <div
+                    class="alert"
+                    style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
+                >
+                    ✅ تمت الموافقة على تسجيلك في هذه الدورة.
+                </div>
+
+                <form
+                    method="post"
+                    action="/courses/unregister/{course["id"]}"
+                    onsubmit="return confirm('هل أنت متأكد من إلغاء تسجيلك في هذه الدورة؟');"
+                >
+                    <button
+                        type="submit"
+                        style="background:#b42318;"
+                    >
+                        إلغاء التسجيل
+                    </button>
+                </form>
+                """
+
+            elif registration_status == "pending":
+
+                action_html = """
+                <div
+                    class="alert"
+                    style="background:#fff8e1;border-right:6px solid #d18b00;"
+                >
+                    ⏳ تم إرسال طلب التسجيل إلى المدير، وبانتظار الموافقة.
+                </div>
+                """
+
+            elif registration_status == "rejected":
+
+                action_html = f"""
+                <div
+                    class="alert"
+                    style="background:#fff1f0;border-right:6px solid #b42318;"
+                >
+                    ❌ تم رفض طلب تسجيلك في هذه الدورة.
+                </div>
+
+                <form
+                    method="post"
+                    action="/courses/register/{course["id"]}"
+                >
+                    <button
+                        type="submit"
+                        style="background:#2f6f3e;"
+                    >
+                        📝 إعادة طلب التسجيل
+                    </button>
+                </form>
+                """
+
+            elif seats > 0 and registered_count >= seats:
+
+                action_html = """
+                <div
+                    class="alert"
+                    style="background:#fff1f0;border-right:6px solid #b42318;"
+                >
+                    ❌ اكتمل عدد الدورة المحدد، نتمنى لك التوفيق في دورة أخرى.
+                </div>
+                """
+
+            else:
+
+                action_html = f"""
+                <form
+                    method="post"
+                    action="/courses/register/{course["id"]}"
+                >
+                    <button
+                        type="submit"
+                        style="background:#2f6f3e;"
+                    >
+                        📝 طلب التسجيل في الدورة
+                    </button>
+                </form>
+                """
+
+            seats_text = (
+                str(seats)
+                if seats > 0
+                else "غير محدد"
+            )
+
+            courses_html += f"""
+            <div class="card">
+
+                <h3>
+                    {course["title"]}
+                </h3>
+
+                <p>
+                    <strong>المدرب:</strong> {course["trainer"] or "غير محدد"}
+                </p>
+
+                <p>
+                    <strong>تاريخ البداية:</strong> {course["start_date"] or "غير محدد"}
+                    <br>
+                    <strong>تاريخ النهاية:</strong> {course["end_date"] or "غير محدد"}
+                </p>
+
+                <p>
+                    <strong>المكان:</strong> {course["place"] or "غير محدد"}
+                    <br>
+                    <strong>عدد المقاعد:</strong> {seats_text}
+                    <br>
+                    <strong>عدد المسجلين:</strong> {registered_count}
+                </p>
+
+                {action_html}
+
+            </div>
+            """
+
+    else:
+
+        courses_html += """
+        <div class="empty">
+            لا توجد دورات تدريبية متاحة حالياً.
+        </div>
+        """
+
+    # جلب تقييمات الموظف بعد الدورات
+    evaluation_rows = q(
+        """
+        SELECT
+            v.rating,
+            v.attendance_status,
+            v.participation,
+            v.comprehension,
+            v.application,
+            v.benefit,
+            v.discipline,
+            v.final_score,
+            v.grade,
+            v.strengths,
+            v.notes,
+            v.created_at,
+            c.title AS course_title
+        FROM evaluations v
+        JOIN courses c ON c.id=v.course_id
+        WHERE v.employee_id=?
+        ORDER BY v.id DESC
+        """,
+        (employee_id,)
+    )
+
+    evaluations_html = """
+    <h3>
+        ⭐ تقييماتي بعد الدورات
+    </h3>
+    """
+
+    if evaluation_rows:
+        for evaluation in evaluation_rows:
+            evaluations_html += f"""
+            <div class="card">
+                <h3>{evaluation["course_title"]}</h3>
+                <p><strong>الحضور:</strong> {evaluation["attendance_status"] or "غير محدد"}</p>
+                <p><strong>المشاركة والتفاعل:</strong> {evaluation["participation"] or ""}/5</p>
+                <p><strong>استيعاب محتوى الدورة:</strong> {evaluation["comprehension"] or ""}/5</p>
+                <p><strong>القدرة على التطبيق:</strong> {evaluation["application"] or ""}/5</p>
+                <p><strong>مدى الاستفادة:</strong> {evaluation["benefit"] or ""}/5</p>
+                <p><strong>الالتزام والانضباط:</strong> {evaluation["discipline"] or ""}/5</p>
+                <p><strong>التقييم النهائي:</strong> {evaluation["final_score"] if evaluation["final_score"] is not None else ""}/100</p>
+                <p><strong>التقدير:</strong> {evaluation["grade"] or ""}</p>
+                <p><strong>نقاط القوة / مستوى الاستفادة:</strong> {evaluation["strengths"] or "لا توجد ملاحظات مسجلة."}</p>
+                <p><strong>الملاحظات والتوصيات:</strong> {evaluation["notes"] or "لا توجد ملاحظات مسجلة."}</p>
+                <small>{evaluation["created_at"]}</small>
+            </div>
+            """
+    else:
+        evaluations_html += """
+        <div class="empty">
+            لا توجد تقييمات مسجلة لك حتى الآن.
+        </div>
+        """
+
+    employee_name = employee["name"]
+
+    department = (
+        employee["department"]
+        or ""
+    )
+
+    job = (
+        employee["job"]
+        or ""
+    )
+
+    profile = f"""
+    <div class="card">
+
+        <h3>
+            مرحباً {employee_name}
+        </h3>
+
+        <p>
+            {department} - {job}
+        </p>
+
+        <a
+            class="btn"
+            href="/training-needs"
+        >
+            استبانة الاحتياج التدريبي
+        </a>
+
+        <a
+            class="btn"
+            href="/employee/evaluations"
+            style="background:#2f6f3e;"
+        >
+            تقييماتي قبل وبعد الدورات
+        </a>
+
+        <a
+            class="btn"
+            href="/employee/course-attendance"
+            style="background:#123b5d;"
+        >
+            📋 حافظة حضور الدورة
+        </a>
+
+    </div>
+    """
+
+    body = (
+        profile
+        + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
+        + notifications_html
+        + courses_html
+        + evaluations_html
+        + "<h3>الحضور</h3>"
+        + attendance_table
+        + "<h3>التعاميم</h3>"
+        + messages_html
+    )
+
+    return page(
+        "بوابة الموظف",
+        body
+    )
+
+
+# ============================================================
+# فحص بسيط للتطبيق
+# ============================================================
+
+@app.route("/health")
+def health():
+
+    try:
+
+        ensure_database()
+
+        return jsonify(
+            {
+                "status": "ok",
+                "database": "connected",
+                "application": "training-ministry-system"
+            }
+        )
+
+    except Exception as error:
+
+        return jsonify(
+            {
+                "status": "error",
+                "message": str(error)
+            }
+        ), 500
+
+
+# ============================================================
+# تشغيل التطبيق
+# ============================================================
+
+if __name__ == "__main__":
+
+    port = int(
+        os.environ.get(
+            "PORT",
+            "5000"
+        )
+    )
+
+    app.run(
+        host="0.0.0.0",
+        port=port
+    )
