@@ -5255,13 +5255,10 @@ def training_needs():
                     datetime.now().strftime(
                         "%Y-%m-%d %H:%M"
                     )
-                ),
-                commit=True
-            )
-
+                
             saved_count += 1
 
-            if saved_count > 0:
+    if saved_count > 0:
         flash(
             "تم إرسال استبانة الاحتياج التدريبي بنجاح"
         )
@@ -5273,3 +5270,4 @@ def training_needs():
     return redirect(
         request.referrer or url_for("employee_dashboard")
     )
+
