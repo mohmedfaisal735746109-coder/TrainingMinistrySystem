@@ -5261,13 +5261,15 @@ def training_needs():
 
             saved_count += 1
 
-        if saved_count > 0:
+            if saved_count > 0:
+        flash(
+            "تم إرسال استبانة الاحتياج التدريبي بنجاح"
+        )
+    else:
+        flash(
+            "يرجى اختيار دورة تدريبية واحدة على الأقل"
+        )
 
-            flash(
-                "تم إرسال استبانة الاحتياج التدريبي بنجاح"
-            )
-
-        else:
-
-            flash(
-          
+    return redirect(
+        request.referrer or url_for("employee_dashboard")
+    )
