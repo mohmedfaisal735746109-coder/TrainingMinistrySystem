@@ -5267,6 +5267,10 @@ def training_needs():
                 "تم إرسال استبانة الاحتياج التدريبي بنجاح"
             )
 
-        else:
+                else:
 
             flash(
+                "يرجى اختيار دورة تدريبية واحدة على الأقل"
+            )
+
+        return redirect(request.referrer or url_for("employee_dashboard"))
