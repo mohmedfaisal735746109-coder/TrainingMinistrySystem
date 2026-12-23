@@ -5235,27 +5235,10 @@ def training_needs():
                     status,
                     created_at
                 )
-                VALUES(
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?
-                )
-                """,
-                (
-                    employee_id,
-                    course_name,
-                    priority,
-                    reason,
-                    note,
-                    "جديد",
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
-                
+                ),
+                commit=True
+            )
+
             saved_count += 1
 
     if saved_count > 0:
@@ -5270,4 +5253,3 @@ def training_needs():
     return redirect(
         request.referrer or url_for("employee_dashboard")
     )
-
