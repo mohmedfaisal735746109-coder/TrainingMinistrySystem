@@ -1,4 +1,5 @@
 import os
+from io import BytesIO
 from datetime import datetime, date
 from functools import wraps
 
@@ -11,10 +12,36 @@ from flask import (
     session,
     flash,
     jsonify,
-    send_from_directory
+    send_from_directory,
+    send_file
 )
 
 from werkzeug.security import generate_password_hash, check_password_hash
+
+# مكتبات التقارير والتصدير
+try:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, Alignment
+except Exception:
+    Workbook = None
+
+try:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.enums import TA_RIGHT, TA_CENTER
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+except Exception:
+    SimpleDocTemplate = None
+
+try:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+except Exception:
+    arabic_reshaper = None
+    get_display = None
 
 
 # ============================================================
@@ -1074,6 +1101,10 @@ def page(title, body):
                 تقييم الموظفين
             </a>
 
+            <a href="/reports">
+                التقارير والسجلات
+            </a>
+
             <a href="/logout">
                 خروج
             </a>
@@ -1094,6 +1125,10 @@ def page(title, body):
 
             <a href="/employee/course-attendance">
                 حافظة حضور الدورة
+            </a>
+
+            <a href="/employee/training-record">
+                🎓 سجلي التدريبي
             </a>
 
             <a href="/logout">
@@ -1764,6 +1799,32 @@ def admin_dashboard():
                 href="/admin/evaluations"
             >
                 فتح تقييمات الموظفين
+            </a>
+
+        </div>
+
+
+        <!-- التقارير والسجلات -->
+
+        <div class="card">
+
+            <div class="big">
+                📄
+            </div>
+
+            <h3>
+                التقارير والسجلات التدريبية
+            </h3>
+
+            <p>
+                استخراج تقارير التدريب بصيغة Excel وPDF ومتابعة السجل التدريبي للموظفين.
+            </p>
+
+            <a
+                class="btn"
+                href="/reports"
+            >
+                فتح التقارير
             </a>
 
         </div>
@@ -5047,6 +5108,10 @@ def messages():
 
         else:
 
+            created_at = datetime.now().strftime(
+                "%Y-%m-%d %H:%M"
+            )
+
             q(
                 """
                 INSERT INTO messages(
@@ -5063,15 +5128,34 @@ def messages():
                 (
                     title,
                     body,
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
+                    created_at
+                ),
+                commit=True
+            )
+
+            q(
+                """
+                INSERT INTO notifications(
+                    title,
+                    body,
+                    created_at
+                )
+                VALUES(
+                    ?,
+                    ?,
+                    ?
+                )
+                """,
+                (
+                    "📢 تعميم جديد",
+                    body,
+                    created_at
                 ),
                 commit=True
             )
 
             flash(
-                "تم نشر التعميم"
+                "تم نشر التعميم وإرسال إشعار للموظفين"
             )
 
     rows = q(
@@ -6960,6 +7044,420 @@ def employee_portal():
     return page(
         "بوابة الموظف",
         body
+    )
+
+
+# ============================================================
+# التقارير والسجل التدريبي
+# ============================================================
+
+def _report_rows(employee_id=None, course_id=None):
+
+    params = []
+    where = []
+
+    if employee_id is not None:
+        where.append("e.id=?")
+        params.append(employee_id)
+
+    if course_id is not None:
+        where.append("c.id=?")
+        params.append(course_id)
+
+    where_sql = ""
+    if where:
+        where_sql = "WHERE " + " AND ".join(where)
+
+    participation_condition = "(cr.id IS NOT NULL OR ca.total_days IS NOT NULL OR ev.evaluation_id IS NOT NULL)"
+    if where_sql:
+        where_sql += " AND " + participation_condition
+    else:
+        where_sql = "WHERE " + participation_condition
+
+    return q(
+        f"""
+        SELECT
+            e.id AS employee_id,
+            e.name AS employee_name,
+            e.department,
+            e.job,
+            e.username,
+            c.id AS course_id,
+            c.title AS course_title,
+            c.trainer,
+            c.start_date,
+            c.end_date,
+            c.place,
+            cr.status AS registration_status,
+            cr.registered_at,
+            COALESCE(ca.present_days, 0) AS present_days,
+            COALESCE(ca.absent_days, 0) AS absent_days,
+            COALESCE(ca.total_days, 0) AS total_days,
+            ev.final_score,
+            ev.grade,
+            ev.created_at AS evaluation_date
+        FROM employees e
+        CROSS JOIN courses c
+        LEFT JOIN course_registrations cr
+            ON cr.employee_id=e.id AND cr.course_id=c.id
+        LEFT JOIN (
+            SELECT
+                employee_id,
+                course_id,
+                SUM(CASE WHEN manager_status='نعم' THEN 1 ELSE 0 END) AS present_days,
+                SUM(CASE WHEN manager_status='لا' THEN 1 ELSE 0 END) AS absent_days,
+                COUNT(*) AS total_days
+            FROM course_attendance
+            GROUP BY employee_id, course_id
+        ) ca
+            ON ca.employee_id=e.id AND ca.course_id=c.id
+        LEFT JOIN (
+            SELECT DISTINCT ON (employee_id, course_id)
+                id AS evaluation_id,
+                employee_id,
+                course_id,
+                final_score,
+                grade,
+                created_at
+            FROM evaluations
+            ORDER BY employee_id, course_id, id DESC
+        ) ev
+            ON ev.employee_id=e.id AND ev.course_id=c.id
+        {where_sql}
+        ORDER BY e.name, c.start_date, c.id
+        """,
+        tuple(params)
+    )
+
+
+def _arabic_pdf_text(value):
+
+    text_value = "" if value is None else str(value)
+
+    if arabic_reshaper and get_display:
+        try:
+            return get_display(arabic_reshaper.reshape(text_value))
+        except Exception:
+            return text_value
+
+    return text_value
+
+
+def _pdf_font_name():
+
+    if SimpleDocTemplate is None:
+        return None
+
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
+    ]
+
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                pdfmetrics.registerFont(TTFont("AppDejaVu", path))
+                return "AppDejaVu"
+            except Exception:
+                pass
+
+    return "Helvetica"
+
+
+@app.route("/reports")
+@admin_required
+def reports():
+
+    employees = q(
+        "SELECT id, name FROM employees WHERE username<>? AND username<>? ORDER BY name",
+        ("admin", ADMIN_EMAIL)
+    )
+
+    courses = q(
+        "SELECT id, title FROM courses ORDER BY id DESC"
+    )
+
+    selected_employee = request.args.get("employee_id", "")
+    selected_course = request.args.get("course_id", "")
+
+    employee_id = int(selected_employee) if selected_employee.isdigit() else None
+    course_id = int(selected_course) if selected_course.isdigit() else None
+
+    rows = _report_rows(employee_id, course_id)
+
+    options_employees = '<option value="">كل الموظفين</option>'
+    for employee in employees:
+        selected = " selected" if employee_id == employee["id"] else ""
+        options_employees += f'<option value="{employee["id"]}"{selected}>{employee["name"]}</option>'
+
+    options_courses = '<option value="">كل الدورات</option>'
+    for course in courses:
+        selected = " selected" if course_id == course["id"] else ""
+        options_courses += f'<option value="{course["id"]}"{selected}>{course["title"]}</option>'
+
+    query_string = ""
+    if employee_id is not None:
+        query_string += f"employee_id={employee_id}&"
+    if course_id is not None:
+        query_string += f"course_id={course_id}&"
+
+    html = f"""
+    <div class="card">
+        <h2>📄 التقارير والسجلات التدريبية</h2>
+        <p>يمكنك اختيار موظف أو دورة ثم عرض السجل وتصديره مباشرة بصيغة Excel أو PDF.</p>
+        <form method="get">
+            <label>الموظف</label>
+            <select name="employee_id">{options_employees}</select>
+            <label>الدورة</label>
+            <select name="course_id">{options_courses}</select>
+            <button type="submit">🔎 عرض التقرير</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <a class="btn" href="/reports/export/excel?{query_string}" style="background:#2f6f3e;">📊 تصدير Excel</a>
+        <a class="btn" href="/reports/export/pdf?{query_string}" style="background:#8b2f2f;">📄 تصدير PDF</a>
+    </div>
+    """
+
+    if not rows:
+        html += '<div class="empty">لا توجد سجلات تدريبية مطابقة للاختيار الحالي.</div>'
+        return page("التقارير والسجلات التدريبية", html)
+
+    table = """
+    <table>
+        <tr>
+            <th>الموظف</th>
+            <th>الإدارة</th>
+            <th>الدورة</th>
+            <th>التسجيل</th>
+            <th>الحضور</th>
+            <th>الغياب</th>
+            <th>التقييم</th>
+            <th>التقدير</th>
+        </tr>
+    """
+
+    for row in rows:
+        table += f"""
+        <tr>
+            <td>{row['employee_name']}</td>
+            <td>{row['department'] or ''}</td>
+            <td>{row['course_title']}</td>
+            <td>{row['registration_status'] or 'سجل تدريبي'}</td>
+            <td>{row['present_days'] or 0}</td>
+            <td>{row['absent_days'] or 0}</td>
+            <td>{row['final_score'] if row['final_score'] is not None else '—'}</td>
+            <td>{row['grade'] or '—'}</td>
+        </tr>
+        """
+
+    table += "</table>"
+    return page("التقارير والسجلات التدريبية", html + table)
+
+
+@app.route("/employee/training-record")
+@emp_required
+def employee_training_record():
+
+    employee_id = session.get("employee_id")
+    employee = q("SELECT * FROM employees WHERE id=?", (employee_id,), one=True)
+
+    if not employee:
+        session.clear()
+        return redirect(url_for("employee_login"))
+
+    rows = _report_rows(employee_id=employee_id)
+
+    html = f"""
+    <div class="card">
+        <h2>🎓 سجلي التدريبي</h2>
+        <p><strong>الموظف:</strong> {employee['name']}</p>
+        <p><strong>الإدارة:</strong> {employee['department'] or ''}</p>
+        <p><strong>المسمى الوظيفي:</strong> {employee['job'] or ''}</p>
+        <p>يمكنك الاطلاع على سجلك التدريبي من خلال النظام، ولا يتوفر للموظف تنزيل السجل بصيغة Excel أو PDF.</p>
+    </div>
+    """
+
+    if not rows:
+        html += '<div class="empty">لا توجد سجلات تدريبية لك حتى الآن.</div>'
+        return page("سجلي التدريبي", html)
+
+    table = """
+    <table>
+        <tr>
+            <th>الدورة</th>
+            <th>المدرب</th>
+            <th>التاريخ</th>
+            <th>الحضور</th>
+            <th>الغياب</th>
+            <th>التقييم</th>
+            <th>التقدير</th>
+        </tr>
+    """
+
+    for row in rows:
+        table += f"""
+        <tr>
+            <td>{row['course_title']}</td>
+            <td>{row['trainer'] or ''}</td>
+            <td>{row['start_date'] or ''} إلى {row['end_date'] or ''}</td>
+            <td>{row['present_days'] or 0}</td>
+            <td>{row['absent_days'] or 0}</td>
+            <td>{row['final_score'] if row['final_score'] is not None else '—'}</td>
+            <td>{row['grade'] or '—'}</td>
+        </tr>
+        """
+
+    table += "</table>"
+    return page("سجلي التدريبي", html + table)
+
+
+@app.route("/reports/export/excel")
+@admin_required
+def export_training_excel():
+
+    if Workbook is None:
+        return "مكتبة openpyxl غير مثبتة. أضف openpyxl إلى requirements.txt", 500
+
+    employee_id = request.args.get("employee_id")
+    course_id = request.args.get("course_id")
+    employee_id = int(employee_id) if employee_id and employee_id.isdigit() else None
+    course_id = int(course_id) if course_id and course_id.isdigit() else None
+
+    rows = _report_rows(employee_id, course_id)
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "السجل التدريبي"
+
+    headers = [
+        "اسم الموظف", "الإدارة", "المسمى الوظيفي", "الدورة", "المدرب",
+        "بداية الدورة", "نهاية الدورة", "مكان التدريب", "حالة التسجيل",
+        "الحضور", "الغياب", "إجمالي الأيام", "التقييم النهائي", "التقدير", "تاريخ التقييم"
+    ]
+
+    sheet.append(headers)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    for row in rows:
+        sheet.append([
+            row["employee_name"], row["department"] or "", row["job"] or "",
+            row["course_title"], row["trainer"] or "", row["start_date"] or "",
+            row["end_date"] or "", row["place"] or "", row["registration_status"] or "",
+            row["present_days"] or 0, row["absent_days"] or 0, row["total_days"] or 0,
+            row["final_score"] if row["final_score"] is not None else "",
+            row["grade"] or "", row["evaluation_date"] or ""
+        ])
+
+    for column_cells in sheet.columns:
+        max_length = max(len(str(cell.value or "")) for cell in column_cells)
+        sheet.column_dimensions[column_cells[0].column_letter].width = min(max(max_length + 2, 12), 35)
+
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name="training-record.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+
+@app.route("/reports/export/pdf")
+@admin_required
+def export_training_pdf():
+
+    if SimpleDocTemplate is None:
+        return "مكتبة reportlab غير مثبتة. أضف reportlab إلى requirements.txt", 500
+
+    employee_id = request.args.get("employee_id")
+    course_id = request.args.get("course_id")
+    employee_id = int(employee_id) if employee_id and employee_id.isdigit() else None
+    course_id = int(course_id) if course_id and course_id.isdigit() else None
+
+    rows = _report_rows(employee_id, course_id)
+
+    output = BytesIO()
+    document = SimpleDocTemplate(
+        output,
+        pagesize=landscape(A4),
+        rightMargin=25,
+        leftMargin=25,
+        topMargin=25,
+        bottomMargin=25
+    )
+
+    font_name = _pdf_font_name()
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ArabicTitle",
+        parent=styles["Title"],
+        fontName=font_name,
+        fontSize=16,
+        alignment=TA_CENTER,
+        leading=20
+    )
+    cell_style = ParagraphStyle(
+        "ArabicCell",
+        parent=styles["BodyText"],
+        fontName=font_name,
+        fontSize=8,
+        alignment=TA_RIGHT,
+        leading=10
+    )
+
+    story = [
+        Paragraph(_arabic_pdf_text("نظام إدارة التدريب والتأهيل"), title_style),
+        Spacer(1, 12),
+        Paragraph(_arabic_pdf_text("السجل التدريبي والتقرير"), title_style),
+        Spacer(1, 12)
+    ]
+
+    data = [[
+        Paragraph(_arabic_pdf_text("الموظف"), cell_style),
+        Paragraph(_arabic_pdf_text("الإدارة"), cell_style),
+        Paragraph(_arabic_pdf_text("الدورة"), cell_style),
+        Paragraph(_arabic_pdf_text("التسجيل"), cell_style),
+        Paragraph(_arabic_pdf_text("الحضور"), cell_style),
+        Paragraph(_arabic_pdf_text("الغياب"), cell_style),
+        Paragraph(_arabic_pdf_text("التقييم"), cell_style),
+        Paragraph(_arabic_pdf_text("التقدير"), cell_style)
+    ]]
+
+    for row in rows:
+        data.append([
+            Paragraph(_arabic_pdf_text(row["employee_name"]), cell_style),
+            Paragraph(_arabic_pdf_text(row["department"] or ""), cell_style),
+            Paragraph(_arabic_pdf_text(row["course_title"]), cell_style),
+            Paragraph(_arabic_pdf_text(row["registration_status"] or ""), cell_style),
+            Paragraph(_arabic_pdf_text(row["present_days"] or 0), cell_style),
+            Paragraph(_arabic_pdf_text(row["absent_days"] or 0), cell_style),
+            Paragraph(_arabic_pdf_text(row["final_score"] if row["final_score"] is not None else "—"), cell_style),
+            Paragraph(_arabic_pdf_text(row["grade"] or "—"), cell_style)
+        ])
+
+    table = Table(data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 0), (-1, -1), "RIGHT")
+    ]))
+
+    story.append(table)
+    document.build(story)
+    output.seek(0)
+
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name="training-record.pdf",
+        mimetype="application/pdf"
     )
 
 
