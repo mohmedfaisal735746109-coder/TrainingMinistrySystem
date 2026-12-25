@@ -342,6 +342,22 @@ def init_db():
             """
         )
 
+        # مراسلات الموظفين مع مدير النظام
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS employee_messages(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'جديدة',
+                reply TEXT,
+                replied_at TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
         # جدول تسجيل الموظفين في الدورات التدريبية
         cursor.execute(
             """
@@ -1093,6 +1109,10 @@ def page(title, body):
                 التعاميم
             </a>
 
+            <a href="/employee-messages">
+                📩 رسائل الموظفين
+            </a>
+
             <a href="/training-needs/admin">
                 استبانة الاحتياج التدريبي
             </a>
@@ -1129,6 +1149,10 @@ def page(title, body):
 
             <a href="/employee/training-record">
                 🎓 سجلي التدريبي
+            </a>
+
+            <a href="/employee/messages">
+                ✉️ مراسلة مدير النظام
             </a>
 
             <a href="/logout">
@@ -1925,6 +1949,10 @@ def admin_dashboard():
 
             <a href="/messages">
                 التعاميم
+            </a>
+
+            <a href="/employee-messages">
+                📩 رسائل الموظفين
             </a>
 
             <a href="/training-needs/admin">
@@ -5232,6 +5260,194 @@ def messages():
 
 
 # ============================================================
+# مراسلة مدير النظام
+# ============================================================
+
+@app.route("/employee/messages", methods=["GET", "POST"])
+@emp_required
+def employee_messages():
+
+    employee_id = session.get("employee_id")
+
+    employee = q(
+        "SELECT * FROM employees WHERE id=?",
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+        session.clear()
+        return redirect(url_for("employee_login"))
+
+    if request.method == "POST":
+
+        subject = request.form.get("subject", "").strip()
+        body = request.form.get("body", "").strip()
+
+        if not subject or not body:
+            flash("يرجى إدخال موضوع الرسالة ونصها")
+        else:
+            created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+            q(
+                """
+                INSERT INTO employee_messages(
+                    employee_id,
+                    subject,
+                    body,
+                    status,
+                    created_at
+                )
+                VALUES(?, ?, ?, 'جديدة', ?)
+                """,
+                (employee_id, subject, body, created_at),
+                commit=True
+            )
+
+            flash("تم إرسال رسالتك إلى مدير النظام بنجاح")
+            return redirect(url_for("employee_messages"))
+
+    rows = q(
+        """
+        SELECT *
+        FROM employee_messages
+        WHERE employee_id=?
+        ORDER BY id DESC
+        """,
+        (employee_id,)
+    )
+
+    form = """
+    <div class="form">
+        <h3>✉️ مراسلة مدير النظام</h3>
+        <p>اكتب رسالتك وسيتم إرسالها مباشرة إلى مدير النظام.</p>
+        <form method="post">
+            <label>موضوع الرسالة</label>
+            <input name="subject" placeholder="موضوع الرسالة" required>
+
+            <label>نص الرسالة</label>
+            <textarea name="body" rows="7" placeholder="اكتب رسالتك هنا..." required></textarea>
+
+            <button type="submit">📨 إرسال الرسالة</button>
+        </form>
+    </div>
+    """
+
+    items = "<h3>📬 رسائلي السابقة</h3>"
+
+    if rows:
+        for row in rows:
+            reply_html = ""
+            if row["reply"]:
+                reply_html = f"""
+                <div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;margin-top:12px;">
+                    <strong>رد مدير النظام:</strong>
+                    <p>{row["reply"]}</p>
+                    <small>{row["replied_at"] or ""}</small>
+                </div>
+                """
+
+            items += f"""
+            <div class="card">
+                <h3>{row["subject"]}</h3>
+                <p>{row["body"]}</p>
+                <p><strong>الحالة:</strong> {row["status"]}</p>
+                <small>{row["created_at"]}</small>
+                {reply_html}
+            </div>
+            """
+    else:
+        items += """
+        <div class="empty">لا توجد رسائل مرسلة منك حتى الآن.</div>
+        """
+
+    return page("مراسلة مدير النظام", form + items)
+
+
+@app.route("/employee-messages", methods=["GET", "POST"])
+@admin_required
+def employee_messages_admin():
+
+    if request.method == "POST":
+
+        message_id = request.form.get("message_id", "")
+        reply = request.form.get("reply", "").strip()
+
+        if not message_id.isdigit() or not reply:
+            flash("يرجى إدخال الرد بشكل صحيح")
+        else:
+            replied_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+            q(
+                """
+                UPDATE employee_messages
+                SET reply=?, status='تم الرد', replied_at=?
+                WHERE id=?
+                """,
+                (reply, replied_at, int(message_id)),
+                commit=True
+            )
+            flash("تم إرسال الرد إلى الموظف")
+
+    rows = q(
+        """
+        SELECT
+            em.*,
+            e.name AS employee_name,
+            e.department,
+            e.job
+        FROM employee_messages em
+        JOIN employees e ON e.id=em.employee_id
+        ORDER BY em.id DESC
+        """
+    )
+
+    if not rows:
+        body = """
+        <div class="empty">لا توجد رسائل من الموظفين حالياً.</div>
+        """
+        return page("رسائل الموظفين", body)
+
+    body = ""
+    for row in rows:
+        reply_form = """
+        <form method="post" style="margin-top:15px;">
+            <input type="hidden" name="message_id" value="{id}">
+            <textarea name="reply" rows="4" placeholder="اكتب ردك للموظف..." required></textarea>
+            <button type="submit" style="background:#2f6f3e;">📨 إرسال الرد</button>
+        </form>
+        """.format(id=row["id"])
+
+        if row["reply"]:
+            reply_section = f"""
+            <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;margin-top:12px;">
+                <strong>الرد المرسل:</strong>
+                <p>{row["reply"]}</p>
+                <small>{row["replied_at"] or ""}</small>
+            </div>
+            """
+        else:
+            reply_section = reply_form
+
+        body += f"""
+        <div class="card">
+            <h3>✉️ {row["subject"]}</h3>
+            <p><strong>الموظف:</strong> {row["employee_name"]}</p>
+            <p><strong>الإدارة:</strong> {row["department"] or ""}</p>
+            <p><strong>المسمى الوظيفي:</strong> {row["job"] or ""}</p>
+            <p><strong>الرسالة:</strong></p>
+            <div class="alert" style="background:#f4f7fa;border-right:6px solid #7a4b00;">
+                {row["body"]}
+            </div>
+            <p><strong>الحالة:</strong> {row["status"]}</p>
+            <small>{row["created_at"]}</small>
+            {reply_section}
+        </div>
+        """
+
+    return page("رسائل الموظفين", body)
+
+
+# ============================================================
 # استبانة الاحتياج التدريبي للموظف
 # ============================================================
 
@@ -7024,6 +7240,14 @@ def employee_portal():
             style="background:#123b5d;"
         >
             📋 حافظة حضور الدورة
+        </a>
+
+        <a
+            class="btn"
+            href="/employee/messages"
+            style="background:#7a4b00;"
+        >
+            ✉️ مراسلة مدير النظام
         </a>
 
     </div>
