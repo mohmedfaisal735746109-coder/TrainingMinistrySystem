@@ -1135,6 +1135,10 @@ def page(title, body):
                 بوابتي
             </a>
 
+            <a href="/employee#available-courses">
+                📚 الدورات المتوفرة
+            </a>
+
             <a href="/training-needs">
                 استبانة الاحتياج التدريبي
             </a>
@@ -6984,7 +6988,7 @@ def employee_portal():
 
     # الدورات التدريبية والتسجيل فيها
     courses_html = """
-    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
+    <h3 id="available-courses">📚 الدورات المتوفرة</h3>
 
     <div class="card">
         <p>
@@ -7224,6 +7228,14 @@ def employee_portal():
             href="/training-needs"
         >
             استبانة الاحتياج التدريبي
+        </a>
+
+        <a
+            class="btn"
+            href="/employee#available-courses"
+            style="background:#123b5d;"
+        >
+            📚 الدورات المتوفرة
         </a>
 
         <a
