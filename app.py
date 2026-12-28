@@ -952,6 +952,10 @@ def page(title, body):
                 استبانة الاحتياج التدريبي
             </a>
 
+            <a href="/evaluations">
+                التقييمات
+            </a>
+
             <a href="/logout">
                 خروج
             </a>
@@ -1890,6 +1894,14 @@ def admin_dashboard():
 
         </div>
 
+
+        <!-- التقييمات -->
+        <div class="card">
+            <div class="big">⭐</div>
+            <h3>التقييمات</h3>
+            <p>متابعة سجلات مشاركة الموظفين في البرامج التدريبية.</p>
+            <a class="btn" href="/evaluations">فتح التقييمات</a>
+        </div>
 
         <!-- مدير النظام -->
 
@@ -4292,12 +4304,32 @@ def training_needs():
 # إدارة استبانة الاحتياج التدريبي للمدير
 # ============================================================
 
-# مسارات بديلة للوصول إلى صفحة إدارة الاحتياجات التدريبية
+# صفحة متابعة تقييم البرامج التدريبية
 @app.route("/evaluations")
 @app.route("/admin/evaluations")
 @admin_required
 def evaluations_alias():
-    return redirect(url_for("admin_training_needs"))
+    rows = q("""
+        SELECT a.*, e.name AS employee_name, c.title AS course_title
+        FROM attendance a
+        LEFT JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN courses c ON c.id = a.course_id
+        ORDER BY a.id DESC
+    """)
+    table = """
+    <div class="card">
+      <h2>متابعة تقييم البرامج التدريبية</h2>
+      <p>سجلات مشاركة الموظفين في البرامج التدريبية لمتابعة النتائج.</p>
+      <a class="btn" href="/admin-dashboard">العودة إلى لوحة الإدارة</a>
+    </div>
+    <table><tr><th>الموظف</th><th>البرنامج التدريبي</th><th>الحالة</th><th>التاريخ</th></tr>
+    """
+    for row in rows:
+        table += f"<tr><td>{row['employee_name'] or ''}</td><td>{row['course_title'] or ''}</td><td>{row['status'] or ''}</td><td>{row['date'] or ''}</td></tr>"
+    if not rows:
+        table += '<tr><td colspan="4">لا توجد سجلات حالياً.</td></tr>'
+    table += "</table>"
+    return page("التقييمات", table)
 
 
 @app.route(
