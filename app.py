@@ -5197,29 +5197,25 @@ def employee_portal():
             is_registered = bool(
                 course["is_registered"]
             )
+            registration_status = course["registration_status"]
 
-            if is_registered:
-
-                action_html = f"""
-                <div
-                    class="alert"
-                    style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
-                >
-                    ✅ أنت مسجل في هذه الدورة.
+            if is_registered and registration_status == "pending":
+                action_html = """
+                <div class="alert" style="background:#fff8e1;border-right:6px solid #d99a00;">
+                    ⏳ طلبك قيد المراجعة لدى مدير النظام.
                 </div>
-
-                <form
-                    method="post"
-                    action="/courses/unregister/{course["id"]}"
-                    onsubmit="return confirm('هل أنت متأكد من إلغاء تسجيلك في هذه الدورة؟');"
-                >
-                    <button
-                        type="submit"
-                        style="background:#b42318;"
-                    >
-                        إلغاء التسجيل
-                    </button>
-                </form>
+                """
+            elif is_registered and registration_status == "approved":
+                action_html = """
+                <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;">
+                    ✅ تمت الموافقة على تسجيلك في هذه الدورة.
+                </div>
+                """
+            elif is_registered and registration_status == "rejected":
+                action_html = """
+                <div class="alert" style="background:#fff1f0;border-right:6px solid #b42318;">
+                    ❌ تم رفض طلب التسجيل. يمكنك التواصل مع مدير النظام.
+                </div>
                 """
 
             elif seats > 0 and registered_count >= seats:
