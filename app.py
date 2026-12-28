@@ -1217,6 +1217,42 @@ def emp_required(fn):
 # Web Push
 # ============================================================
 
+def send_push_to_employee(employee_id, title, body, url="/employee"):
+
+    if (
+        webpush is None
+        or not VAPID_PUBLIC_KEY
+        or not VAPID_PRIVATE_KEY
+    ):
+        return
+
+    rows = q(
+        """
+        SELECT id, endpoint, p256dh, auth
+        FROM push_subscriptions
+        WHERE employee_id=?
+        """,
+        (employee_id,)
+    )
+    payload = json.dumps(
+        {"title": title, "body": body, "url": url},
+        ensure_ascii=False
+    )
+    for row in rows:
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": row["endpoint"],
+                    "keys": {"p256dh": row["p256dh"], "auth": row["auth"]}
+                },
+                data=payload,
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": VAPID_CLAIMS_EMAIL}
+            )
+        except Exception:
+            pass
+
+
 def send_push_to_all(title, body, url="/employee"):
 
     if (
@@ -4475,9 +4511,10 @@ def employee_performance():
 
         flash("تم حفظ تقييم أداء الموظف واعتماده.")
         try:
-            send_push_to_all(
+            send_push_to_employee(
+                employee_id,
                 "تم اعتماد تقييمك الوظيفي",
-                "تمت إضافة تقييم أداء إلى سجلك التدريبي/الوظيفي. يرجى الدخول إلى بوابة الموظف.",
+                "تمت إضافة تقييم أداء إلى سجلك الوظيفي. يرجى الدخول إلى بوابة الموظف.",
                 "/employee"
             )
         except Exception:
