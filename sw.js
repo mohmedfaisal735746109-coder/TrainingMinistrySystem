@@ -1,4 +1,4 @@
-const CACHE_NAME = "training-ministry-v2";
+const CACHE_NAME = "training-ministry-v3";
 
 const APP_FILES = [
   "/",
@@ -26,6 +26,92 @@ self.addEventListener("activate", event => {
   );
   self.clients.claim();
 });
+
+/* ============================================================
+   استقبال إشعارات الهاتف
+   ============================================================ */
+
+self.addEventListener("push", event => {
+
+  let data = {
+    title: "نظام إدارة التدريب والتأهيل",
+    body: "لديك إشعار جديد",
+    url: "/employee"
+  };
+
+  try {
+    if (event.data) {
+      data = {
+        ...data,
+        ...event.data.json()
+      };
+    }
+  } catch (error) {
+    console.log("Push data error:", error);
+  }
+
+  const options = {
+    body: data.body,
+    icon: "/static/ministry_header.jpg",
+    badge: "/static/ministry_header.jpg",
+    dir: "rtl",
+    lang: "ar",
+    vibrate: [200, 100, 200],
+    data: {
+      url: data.url || "/employee"
+    }
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(
+      data.title || "نظام إدارة التدريب والتأهيل",
+      options
+    )
+  );
+});
+
+
+/* ============================================================
+   عند الضغط على الإشعار
+   ============================================================ */
+
+self.addEventListener("notificationclick", event => {
+
+  event.notification.close();
+
+  const url =
+    event.notification.data &&
+    event.notification.data.url
+      ? event.notification.data.url
+      : "/employee";
+
+  event.waitUntil(
+    clients.matchAll({
+      type: "window",
+      includeUncontrolled: true
+    }).then(clientList => {
+
+      for (const client of clientList) {
+
+        if ("focus" in client) {
+          client.navigate(url);
+          return client.focus();
+        }
+
+      }
+
+      if (clients.openWindow) {
+        return clients.openWindow(url);
+      }
+
+    })
+  );
+});
+
+
+/* ============================================================
+   تحميل صفحات وملفات التطبيق
+   ============================================================ */
 
 self.addEventListener("fetch", event => {
 
