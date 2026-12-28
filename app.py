@@ -295,6 +295,28 @@ def init_db():
             """
         )
 
+        # تقييمات مدير النظام لأداء الموظفين
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS employee_performance_reviews(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                evaluator_name TEXT NOT NULL,
+                performance INTEGER NOT NULL,
+                commitment INTEGER NOT NULL,
+                teamwork INTEGER NOT NULL,
+                quality INTEGER NOT NULL,
+                discipline INTEGER NOT NULL,
+                strengths TEXT,
+                improvement_areas TEXT,
+                notes TEXT,
+                total_score NUMERIC(5,2) NOT NULL,
+                status TEXT NOT NULL DEFAULT 'معتمد',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
         # جدول تنبيهات الدورات التدريبية الجديدة
         cursor.execute(
             """
@@ -1933,6 +1955,13 @@ def admin_dashboard():
             <h3>التقييمات</h3>
             <p>متابعة سجلات مشاركة الموظفين في البرامج التدريبية.</p>
             <a class="btn" href="/evaluations">فتح التقييمات</a>
+        </div>
+
+        <div class="card">
+            <div class="big">👤</div>
+            <h3>تقييم أداء الموظفين</h3>
+            <p>تقييم أداء الموظف ومتابعة نقاط القوة ومجالات التحسين.</p>
+            <a class="btn" href="/employee-performance">فتح تقييم الموظفين</a>
         </div>
 
         <div class="card">
@@ -4406,6 +4435,110 @@ def training_needs():
 
 
 # ============================================================
+# تقييم مدير النظام لأداء الموظفين
+# ============================================================
+
+@app.route("/employee-performance", methods=["GET", "POST"])
+@admin_required
+def employee_performance():
+    if request.method == "POST":
+        employee_id = request.form.get("employee_id", type=int)
+        scores = {
+            "performance": request.form.get("performance", type=int),
+            "commitment": request.form.get("commitment", type=int),
+            "teamwork": request.form.get("teamwork", type=int),
+            "quality": request.form.get("quality", type=int),
+            "discipline": request.form.get("discipline", type=int),
+        }
+        strengths = request.form.get("strengths", "").strip()
+        improvement_areas = request.form.get("improvement_areas", "").strip()
+        notes = request.form.get("notes", "").strip()
+
+        employee = q("SELECT id, name FROM employees WHERE id=?",
+                     (employee_id,), one=True) if employee_id else None
+        if not employee or any(v not in (1, 2, 3, 4, 5) for v in scores.values()):
+            flash("يرجى اختيار موظف وإدخال جميع الدرجات من 1 إلى 5.")
+            return redirect(url_for("employee_performance"))
+
+        total_score = round(sum(scores.values()) / 5, 2)
+        created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        q("""
+            INSERT INTO employee_performance_reviews(
+                employee_id, evaluator_name, performance, commitment,
+                teamwork, quality, discipline, strengths, improvement_areas,
+                notes, total_score, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'معتمد', ?)
+        """, (employee_id, MANAGER_NAME, scores["performance"],
+              scores["commitment"], scores["teamwork"], scores["quality"],
+              scores["discipline"], strengths, improvement_areas, notes,
+              total_score, created_at), commit=True)
+
+        flash("تم حفظ تقييم أداء الموظف واعتماده.")
+        try:
+            send_push_to_all(
+                "تم اعتماد تقييمك الوظيفي",
+                "تمت إضافة تقييم أداء إلى سجلك التدريبي/الوظيفي. يرجى الدخول إلى بوابة الموظف.",
+                "/employee"
+            )
+        except Exception:
+            pass
+        return redirect(url_for("employee_performance"))
+
+    employees_rows = q("""
+        SELECT id, name, department, job
+        FROM employees
+        WHERE username IS DISTINCT FROM ?
+        ORDER BY name
+    """, (ADMIN_EMAIL,))
+    reviews = q("""
+        SELECT r.*, e.name AS employee_name
+        FROM employee_performance_reviews r
+        JOIN employees e ON e.id=r.employee_id
+        ORDER BY r.id DESC
+    """)
+    body = """
+    <div class="card">
+      <h2>تقييم أداء الموظفين</h2>
+      <p>يُقيّم مدير النظام كل معيار من 1 إلى 5، ويُعتمد التقييم ليظهر للموظف في بوابته.</p>
+      <form method="post">
+        <label>الموظف</label>
+        <select name="employee_id" required>
+          <option value="">اختر الموظف</option>
+          {% for e in employees_rows %}
+          <option value="{{ e.id }}">{{ e.name }} — {{ e.department or '' }} — {{ e.job or '' }}</option>
+          {% endfor %}
+        </select>
+        <label>مستوى إنجاز المهام (1 إلى 5)</label>
+        <select name="performance" required><option value="">اختر الدرجة</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <label>الالتزام بالعمل (1 إلى 5)</label>
+        <select name="commitment" required><option value="">اختر الدرجة</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <label>التعاون والعمل الجماعي (1 إلى 5)</label>
+        <select name="teamwork" required><option value="">اختر الدرجة</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <label>جودة العمل والدقة (1 إلى 5)</label>
+        <select name="quality" required><option value="">اختر الدرجة</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <label>الانضباط وتحمل المسؤولية (1 إلى 5)</label>
+        <select name="discipline" required><option value="">اختر الدرجة</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <label>نقاط القوة</label><textarea name="strengths" rows="3"></textarea>
+        <label>مجالات التحسين</label><textarea name="improvement_areas" rows="3"></textarea>
+        <label>ملاحظات مدير النظام</label><textarea name="notes" rows="3"></textarea>
+        <button type="submit">حفظ واعتماد التقييم</button>
+      </form>
+    </div>
+    <h3>التقييمات السابقة</h3>
+    <table><tr><th>الموظف</th><th>الدرجة</th><th>التاريخ</th><th>الحالة</th></tr>
+    {% for r in reviews %}
+    <tr><td>{{ r.employee_name }}</td><td>{{ r.total_score }} / 5</td><td>{{ r.created_at }}</td><td>{{ r.status }}</td></tr>
+    {% else %}<tr><td colspan="4">لا توجد تقييمات حتى الآن.</td></tr>{% endfor %}
+    </table>
+    """
+    return render_template_string(
+        page("تقييم أداء الموظفين", body),
+        employees_rows=employees_rows,
+        reviews=reviews
+    )
+
+
+# ============================================================
 # إدارة استبانة الاحتياج التدريبي للمدير
 # ============================================================
 
@@ -5078,6 +5211,30 @@ def employee_portal():
     </div>
     """
 
+    # تقييمات مدير النظام المعتمدة التي تخص هذا الموظف
+    performance_review_rows = q("""
+        SELECT * FROM employee_performance_reviews
+        WHERE employee_id=? AND status='معتمد'
+        ORDER BY id DESC
+    """, (employee_id,))
+    performance_review_html = '<section id="manager-reviews"><h3>📝 تقييم أداء الموظف من مدير النظام</h3>'
+    if performance_review_rows:
+        for review in performance_review_rows:
+            performance_review_html += f"""
+            <div class="card">
+              <strong>الدرجة النهائية: {review["total_score"]} من 5</strong>
+              <p>إنجاز المهام: {review["performance"]} | الالتزام: {review["commitment"]}</p>
+              <p>التعاون: {review["teamwork"]} | جودة العمل: {review["quality"]} | الانضباط: {review["discipline"]}</p>
+              <p><strong>نقاط القوة:</strong> {review["strengths"] or "—"}</p>
+              <p><strong>مجالات التحسين:</strong> {review["improvement_areas"] or "—"}</p>
+              <p><strong>ملاحظات المدير:</strong> {review["notes"] or "—"}</p>
+              <small>{review["created_at"]}</small>
+            </div>
+            """
+    else:
+        performance_review_html += '<div class="empty">لا يوجد تقييم أداء معتمد حتى الآن.</div>'
+    performance_review_html += '</section>'
+
     # تقييمات الموظف للدورات التي حضرها، بما فيها تقييمات ما قبل وبعد الدورة
     evaluation_rows = q("""
         SELECT v.*, c.title AS course_title
@@ -5168,6 +5325,7 @@ def employee_portal():
         + notifications_html
         + courses_html
         + ratings_html
+        + performance_review_html
         + training_record_html
         + "<h3>الحضور</h3>"
         + attendance_table
