@@ -242,6 +242,34 @@ def init_db():
 
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS course_ratings(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                course_id INTEGER NOT NULL,
+                rating INTEGER NOT NULL,
+                comments TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(employee_id, course_id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS employee_messages(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                reply TEXT,
+                created_at TEXT NOT NULL,
+                replied_at TEXT
+            )
+            """
+        )
+
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS attendance(
                 id SERIAL PRIMARY KEY,
                 employee_id INTEGER NOT NULL,
@@ -946,6 +974,10 @@ def page(title, body):
 
             <a href="/messages">
                 التعاميم
+            </a>
+
+            <a href="/employee-messages">
+                رسائل الموظفين
             </a>
 
             <a href="/training-needs/admin">
@@ -1901,6 +1933,13 @@ def admin_dashboard():
             <h3>التقييمات</h3>
             <p>متابعة سجلات مشاركة الموظفين في البرامج التدريبية.</p>
             <a class="btn" href="/evaluations">فتح التقييمات</a>
+        </div>
+
+        <div class="card">
+            <div class="big">✉️</div>
+            <h3>رسائل الموظفين</h3>
+            <p>استقبال رسائل الموظفين والرد عليها.</p>
+            <a class="btn" href="/employee-messages">فتح رسائل الموظفين</a>
         </div>
 
         <!-- مدير النظام -->
@@ -3835,10 +3874,76 @@ def messages():
         </div>
         """
 
+    inbox_rows = q("""
+        SELECT m.*, e.name AS employee_name
+        FROM employee_messages m
+        LEFT JOIN employees e ON e.id = m.employee_id
+        ORDER BY m.id DESC
+    """)
+    inbox = "<h3>رسائل الموظفين</h3>"
+    for item in inbox_rows:
+        inbox += f"""
+        <div class="card">
+          <strong>{item['employee_name'] or 'موظف'}</strong>
+          <h3>{item['subject']}</h3>
+          <p>{item['body']}</p>
+          <small>{item['created_at']}</small>
+          <form method="post" action="/employee-messages/reply/{item['id']}">
+            <textarea name="reply" rows="3" placeholder="اكتب الرد" required>{item['reply'] or ''}</textarea>
+            <button type="submit">إرسال الرد</button>
+          </form>
+          {('<p><strong>الرد السابق:</strong> '+item['reply']+'</p>') if item['reply'] else ''}
+        </div>
+        """
+    if not inbox_rows:
+        inbox += '<div class="empty">لا توجد رسائل من الموظفين حالياً.</div>'
+
     return page(
-        "التعاميم والتواصل",
-        form + items
+        "التعاميم ورسائل الموظفين",
+        form + items + inbox
     )
+
+
+@app.route("/employee-messages")
+@admin_required
+def employee_messages():
+    rows = q("""
+        SELECT m.*, e.name AS employee_name
+        FROM employee_messages m
+        LEFT JOIN employees e ON e.id = m.employee_id
+        ORDER BY m.id DESC
+    """)
+    body = ""
+    for item in rows:
+        body += f"""
+        <div class="card">
+          <strong>{item['employee_name'] or 'موظف'}</strong>
+          <h3>{item['subject']}</h3>
+          <p>{item['body']}</p>
+          <small>{item['created_at']}</small>
+          <form method="post" action="/employee-messages/reply/{item['id']}">
+            <textarea name="reply" rows="3" placeholder="اكتب الرد" required>{item['reply'] or ''}</textarea>
+            <button type="submit">إرسال الرد</button>
+          </form>
+          {('<p><strong>الرد:</strong> '+item['reply']+'</p>') if item['reply'] else ''}
+        </div>
+        """
+    if not rows:
+        body = '<div class="empty">لا توجد رسائل من الموظفين حالياً.</div>'
+    return page("رسائل الموظفين", body)
+
+
+@app.route("/employee-messages/reply/<int:message_id>", methods=["POST"])
+@admin_required
+def reply_employee_message(message_id):
+    reply = request.form.get("reply", "").strip()
+    if not reply:
+        flash("يرجى كتابة الرد")
+    else:
+        q("UPDATE employee_messages SET reply=?, replied_at=? WHERE id=?",
+          (reply, datetime.now().strftime("%Y-%m-%d %H:%M"), message_id), commit=True)
+        flash("تم حفظ الرد")
+    return redirect(url_for("employee_messages"))
 
 
 # ============================================================
@@ -4586,6 +4691,48 @@ def admin_training_needs():
 # بوابة الموظف
 # ============================================================
 
+@app.route("/course-rating", methods=["POST"])
+@emp_required
+def submit_course_rating():
+    employee_id = session.get("employee_id")
+    course_id = request.form.get("course_id", type=int)
+    rating = request.form.get("rating", type=int)
+    comments = request.form.get("comments", "").strip()
+    attended = q("""
+        SELECT id FROM attendance
+        WHERE employee_id=? AND course_id=?
+        LIMIT 1
+    """, (employee_id, course_id), one=True)
+    if not attended or rating not in (1, 2, 3, 4, 5):
+        flash("التقييم متاح للدورات التي حضرتها فقط، اختر تقييماً من 1 إلى 5")
+    else:
+        q("""
+            INSERT INTO course_ratings(employee_id, course_id, rating, comments, created_at)
+            VALUES(?, ?, ?, ?, ?)
+            ON CONFLICT(employee_id, course_id)
+            DO UPDATE SET rating=EXCLUDED.rating, comments=EXCLUDED.comments, created_at=EXCLUDED.created_at
+        """, (employee_id, course_id, rating, comments, datetime.now().strftime("%Y-%m-%d %H:%M")), commit=True)
+        flash("تم إرسال تقييم الدورة بنجاح")
+    return redirect(url_for("employee_portal"))
+
+
+@app.route("/employee-message", methods=["POST"])
+@emp_required
+def submit_employee_message():
+    employee_id = session.get("employee_id")
+    subject = request.form.get("subject", "").strip()
+    body = request.form.get("body", "").strip()
+    if not subject or not body:
+        flash("يرجى كتابة موضوع الرسالة ونصها")
+    else:
+        q("""
+            INSERT INTO employee_messages(employee_id, subject, body, created_at)
+            VALUES(?, ?, ?, ?)
+        """, (employee_id, subject, body, datetime.now().strftime("%Y-%m-%d %H:%M")), commit=True)
+        flash("تم إرسال رسالتك إلى الإدارة")
+    return redirect(url_for("employee_portal"))
+
+
 @app.route("/employee")
 @emp_required
 def employee_portal():
@@ -4938,6 +5085,64 @@ def employee_portal():
     </div>
     """
 
+    # تقييم الدورات التي حضرها الموظف
+    ratings_html = "<h3>⭐ تقييم الدورات التي حضرتها</h3>"
+    if attendance_rows:
+        for attended_course in attendance_rows:
+            old_rating = q("""
+                SELECT rating, comments FROM course_ratings
+                WHERE employee_id=? AND course_id=?
+                ORDER BY id DESC LIMIT 1
+            """, (employee_id, attended_course["course_id"]), one=True)
+            current_rating = old_rating["rating"] if old_rating else 5
+            current_comments = old_rating["comments"] or "" if old_rating else ""
+            ratings_html += f"""
+            <div class="card">
+              <strong>{attended_course['course']}</strong>
+              <form method="post" action="/course-rating">
+                <input type="hidden" name="course_id" value="{attended_course['course_id']}">
+                <label>تقييمك من 1 إلى 5 نجوم</label>
+                <select name="rating">
+                  <option value="5" {'selected' if current_rating == 5 else ''}>5 - ممتاز</option>
+                  <option value="4" {'selected' if current_rating == 4 else ''}>4 - جيد جداً</option>
+                  <option value="3" {'selected' if current_rating == 3 else ''}>3 - جيد</option>
+                  <option value="2" {'selected' if current_rating == 2 else ''}>2 - مقبول</option>
+                  <option value="1" {'selected' if current_rating == 1 else ''}>1 - ضعيف</option>
+                </select>
+                <textarea name="comments" rows="3" placeholder="ملاحظاتك عن الدورة">{current_comments}</textarea>
+                <button type="submit">حفظ التقييم</button>
+              </form>
+            </div>
+            """
+    else:
+        ratings_html += '<div class="empty">سيظهر التقييم بعد تسجيل حضورك في دورة تدريبية.</div>'
+
+    message_form = """
+    <h3>✉️ مراسلة إدارة التدريب والتأهيل</h3>
+    <div class="card">
+      <form method="post" action="/employee-message">
+        <input name="subject" placeholder="موضوع الرسالة" required>
+        <textarea name="body" rows="5" placeholder="اكتب رسالتك للإدارة" required></textarea>
+        <button type="submit">إرسال الرسالة</button>
+      </form>
+    </div>
+    """
+
+    my_messages = q("""
+        SELECT * FROM employee_messages
+        WHERE employee_id=? ORDER BY id DESC
+    """, (employee_id,))
+    my_messages_html = "<h3>رسائلي وردود الإدارة</h3>"
+    for msg in my_messages:
+        my_messages_html += f"""
+        <div class="card">
+          <strong>{msg['subject']}</strong>
+          <p>{msg['body']}</p>
+          <small>{msg['created_at']}</small>
+          <p><strong>رد الإدارة:</strong> {msg['reply'] or 'بانتظار الرد'}</p>
+        </div>
+        """
+
     body = (
         profile
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
@@ -4945,6 +5150,9 @@ def employee_portal():
         + courses_html
         + "<h3>الحضور</h3>"
         + attendance_table
+        + ratings_html
+        + message_form
+        + my_messages_html
         + "<h3>التعاميم</h3>"
         + messages_html
     )
