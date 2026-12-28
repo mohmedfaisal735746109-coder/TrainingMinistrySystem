@@ -5148,6 +5148,122 @@ def messages():
 
 
 # ============================================================
+# إدارة استبانة الاحتياج التدريبي لمدير النظام
+# ============================================================
+
+@app.route(
+    "/training-needs/admin",
+    methods=["GET", "POST"]
+)
+@admin_required
+def admin_training_needs():
+
+    if request.method == "POST":
+        need_id = request.form.get("need_id", "").strip()
+        status = request.form.get("status", "").strip()
+
+        allowed_statuses = [
+            "جديد",
+            "قيد المراجعة",
+            "معتمد",
+            "مرفوض"
+        ]
+
+        if not need_id.isdigit() or status not in allowed_statuses:
+            flash("بيانات تحديث الاستبانة غير صحيحة.")
+        else:
+            q(
+                """
+                UPDATE training_needs
+                SET status=?
+                WHERE id=?
+                """,
+                (status, int(need_id)),
+                commit=True
+            )
+            flash("تم تحديث حالة طلب الاحتياج التدريبي.")
+
+        return redirect(url_for("admin_training_needs"))
+
+    rows = q(
+        """
+        SELECT
+            tn.id,
+            tn.employee_id,
+            tn.course_name,
+            tn.priority,
+            tn.reason,
+            tn.notes,
+            tn.status,
+            tn.created_at,
+            e.name AS employee_name,
+            e.department AS department
+        FROM training_needs tn
+        LEFT JOIN employees e ON e.id = tn.employee_id
+        ORDER BY tn.id DESC
+        """
+    )
+
+    body = """
+    <div class="card">
+        <h2>📋 إدارة استبانة الاحتياج التدريبي</h2>
+        <p>استعراض احتياجات الموظفين التدريبية ومراجعتها وتحديث حالتها.</p>
+    </div>
+    """
+
+    if rows:
+        body += """
+        <div style="overflow-x:auto">
+        <table>
+            <tr>
+                <th>الموظف</th>
+                <th>الإدارة</th>
+                <th>الدورة المطلوبة</th>
+                <th>الأولوية</th>
+                <th>المبرر</th>
+                <th>ملاحظات</th>
+                <th>تاريخ الإرسال</th>
+                <th>الحالة والإجراء</th>
+            </tr>
+        """
+        for row in rows:
+            need_id = int(row["id"])
+            current_status = row["status"] or "جديد"
+            options = ""
+            for item in ["جديد", "قيد المراجعة", "معتمد", "مرفوض"]:
+                selected = "selected" if current_status == item else ""
+                options += f'<option value="{item}" {selected}>{item}</option>'
+
+            body += f"""
+            <tr>
+                <td>{row["employee_name"] or "موظف غير معروف"}</td>
+                <td>{row["department"] or ""}</td>
+                <td>{row["course_name"] or ""}</td>
+                <td>{row["priority"] or ""}</td>
+                <td>{row["reason"] or ""}</td>
+                <td>{row["notes"] or ""}</td>
+                <td>{row["created_at"] or ""}</td>
+                <td>
+                    <form method="post" action="/training-needs/admin" style="margin:0;min-width:145px">
+                        <input type="hidden" name="need_id" value="{need_id}">
+                        <select name="status">{options}</select>
+                        <button type="submit">حفظ الحالة</button>
+                    </form>
+                </td>
+            </tr>
+            """
+        body += "</table></div>"
+    else:
+        body += """
+        <div class="empty">
+            لا توجد استجابات لاستبانة الاحتياج التدريبي حتى الآن.
+        </div>
+        """
+
+    return page("إدارة استبانة الاحتياج التدريبي", body)
+
+
+# ============================================================
 # استبانة الاحتياج التدريبي للموظف
 # ============================================================
 
