@@ -1070,7 +1070,7 @@ def page(title, body):
                 استبانة الاحتياج التدريبي
             </a>
 
-            <a href="/admin/evaluations">
+            <a href="/evaluations">
                 تقييم الموظفين
             </a>
 
@@ -1761,7 +1761,7 @@ def admin_dashboard():
 
             <a
                 class="btn"
-                href="/admin/evaluations"
+                href="/evaluations"
             >
                 فتح تقييمات الموظفين
             </a>
