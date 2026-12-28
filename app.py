@@ -1518,6 +1518,35 @@ def employee_login():
 # تسجيل الخروج
 # ============================================================
 
+@app.route("/employee")
+@emp_required
+def employee_portal():
+
+    employee_id = session.get("employee_id")
+    employee = q(
+        "SELECT id, name, department, job FROM employees WHERE id=?",
+        (employee_id,),
+        one=True
+    )
+    if not employee:
+        session.clear()
+        return redirect(url_for("employee_login"))
+
+    cards = [
+        ("/training-needs", "استبانة الاحتياج التدريبي", "إرسال احتياجاتك التدريبية"),
+        ("/employee/courses", "الدورات المتوفرة", "استعراض الدورات وطلب الالتحاق"),
+        ("/employee/evaluations", "تقييماتي قبل وبعد الدورات", "متابعة تقييماتك التدريبية"),
+        ("/employee/course-attendance", "حافظة حضور الدورة", "تسجيل ومتابعة الحضور"),
+        ("/employee/messages", "مراسلة مدير النظام", "مراسلات مباشرة وخاصة مع المدير"),
+        ("/employee/training-record", "سجلي التدريبي", "عرض سجل مشاركاتك التدريبية")
+    ]
+    body = f'<div class="card"><h3>مرحباً {employee["name"]}</h3><p>الإدارة: {employee["department"] or ""} | المسمى: {employee["job"] or ""}</p></div><div class="grid">'
+    for href, title, description in cards:
+        body += f'<a class="card" href="{href}" style="display:block;color:#123b5d;text-decoration:none"><h3>{title}</h3><p>{description}</p><strong>فتح ←</strong></a>'
+    body += '</div>'
+    return page("بوابة الموظف", body)
+
+
 @app.route("/logout")
 def logout():
 
