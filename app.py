@@ -4773,6 +4773,44 @@ def employee_portal():
         (employee_id,)
     )
 
+    training_record_rows = q(
+        """
+        SELECT
+            c.title AS course,
+            cr.registered_at,
+            a.status AS attendance_status,
+            a.date AS attendance_date
+        FROM course_registrations cr
+        JOIN courses c ON c.id=cr.course_id
+        LEFT JOIN attendance a
+            ON a.course_id=cr.course_id
+            AND a.employee_id=cr.employee_id
+        WHERE cr.employee_id=?
+        ORDER BY cr.id DESC
+        """,
+        (employee_id,)
+    )
+
+    training_record_html = """
+    <section id="training-record">
+      <h3>📁 سجلي التدريبي</h3>
+      <table>
+        <tr><th>الدورة</th><th>تاريخ التسجيل</th><th>حالة الحضور</th><th>تاريخ الحضور</th></tr>
+    """
+    if training_record_rows:
+        for item in training_record_rows:
+            training_record_html += f"""
+            <tr>
+              <td>{item["course"]}</td>
+              <td>{item["registered_at"] or "—"}</td>
+              <td>{item["attendance_status"] or "لم يسجل الحضور بعد"}</td>
+              <td>{item["attendance_date"] or "—"}</td>
+            </tr>
+            """
+    else:
+        training_record_html += '<tr><td colspan="4">لا توجد دورات مسجلة في سجلك التدريبي حتى الآن.</td></tr>'
+    training_record_html += "</table></section>"
+
     message_rows = q(
         """
         SELECT *
@@ -5096,6 +5134,7 @@ def employee_portal():
       <p><a class="btn" href="#courses">الدورات المتوفرة</a></p>
       <p><a class="btn" href="#ratings">تقييماتي قبل وبعد الدورات</a></p>
       <p><a class="btn" href="#attendance">حافظة حضور الدورة</a></p>
+      <p><a class="btn" href="#training-record">سجلي التدريبي</a></p>
       <p><a class="btn" href="#messages">مراسلة مدير النظام</a></p>
     </div>
     """
@@ -5167,6 +5206,7 @@ def employee_portal():
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
         + courses_html
+        + training_record_html
         + "<h3>الحضور</h3>"
         + attendance_table
         + ratings_html
