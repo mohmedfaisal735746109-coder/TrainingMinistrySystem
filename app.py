@@ -5075,13 +5075,6 @@ def employee_portal():
             {department} - {job}
         </p>
 
-        <a
-            class="btn"
-            href="/training-needs"
-        >
-            استبانة الاحتياج التدريبي
-        </a>
-
     </div>
     """
 
