@@ -4292,6 +4292,14 @@ def training_needs():
 # إدارة استبانة الاحتياج التدريبي للمدير
 # ============================================================
 
+# مسارات بديلة للوصول إلى صفحة إدارة الاحتياجات التدريبية
+@app.route("/evaluations")
+@app.route("/admin/evaluations")
+@admin_required
+def evaluations_alias():
+    return redirect(url_for("admin_training_needs"))
+
+
 @app.route(
     "/training-needs/admin",
     methods=["GET", "POST"]
