@@ -1,6 +1,6 @@
 import os
-from io import BytesIO
-from datetime import datetime, date
+import json
+from datetime import datetime
 from functools import wraps
 
 from flask import (
@@ -12,36 +12,10 @@ from flask import (
     session,
     flash,
     jsonify,
-    send_from_directory,
-    send_file
+    send_from_directory
 )
 
 from werkzeug.security import generate_password_hash, check_password_hash
-
-# مكتبات التقارير والتصدير
-try:
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, Alignment
-except Exception:
-    Workbook = None
-
-try:
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.enums import TA_RIGHT, TA_CENTER
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-except Exception:
-    SimpleDocTemplate = None
-
-try:
-    import arabic_reshaper
-    from bidi.algorithm import get_display
-except Exception:
-    arabic_reshaper = None
-    get_display = None
 
 
 # ============================================================
@@ -57,6 +31,16 @@ except Exception:
 
 
 # ============================================================
+# Web Push
+# ============================================================
+
+try:
+    from pywebpush import webpush
+except Exception:
+    webpush = None
+
+
+# ============================================================
 # إعداد التطبيق
 # ============================================================
 
@@ -68,6 +52,26 @@ app.secret_key = os.environ.get(
 )
 
 DB_URL = os.environ.get("DATABASE_URL")
+
+
+# ============================================================
+# إعدادات إشعارات الهاتف
+# ============================================================
+
+VAPID_PUBLIC_KEY = os.environ.get(
+    "VAPID_PUBLIC_KEY",
+    ""
+)
+
+VAPID_PRIVATE_KEY = os.environ.get(
+    "VAPID_PRIVATE_KEY",
+    ""
+)
+
+VAPID_CLAIMS_EMAIL = os.environ.get(
+    "VAPID_CLAIMS_EMAIL",
+    "mailto:mohmedfaisal735746109-coder@gmail.com"
+)
 
 BASE_DIR = os.path.dirname(
     os.path.abspath(__file__)
@@ -248,73 +252,6 @@ def init_db():
             """
         )
 
-        # حافظة حضور الدورة اليومية
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS course_attendance(
-                id SERIAL PRIMARY KEY,
-                employee_id INTEGER NOT NULL,
-                course_id INTEGER NOT NULL,
-                attendance_date TEXT NOT NULL,
-                employee_status TEXT NOT NULL DEFAULT 'حاضر',
-                employee_marked_at TEXT,
-                manager_status TEXT,
-                manager_confirmed_at TEXT,
-                system_finalized_at TEXT,
-                UNIQUE(employee_id, course_id, attendance_date)
-            )
-            """
-        )
-
-        for column_name, column_type in [
-            ("employee_status", "TEXT"),
-            ("employee_marked_at", "TEXT"),
-            ("manager_status", "TEXT"),
-            ("manager_confirmed_at", "TEXT"),
-            ("system_finalized_at", "TEXT"),
-        ]:
-            cursor.execute(
-                f"ALTER TABLE course_attendance ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
-            )
-
-        # جدول تقييم الموظفين بعد الدورات التدريبية
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS evaluations(
-                id SERIAL PRIMARY KEY,
-                employee_id INTEGER NOT NULL,
-                course_id INTEGER NOT NULL,
-                rating INTEGER NOT NULL,
-                attendance_status TEXT,
-                participation INTEGER,
-                comprehension INTEGER,
-                application INTEGER,
-                benefit INTEGER,
-                discipline INTEGER,
-                final_score INTEGER,
-                grade TEXT,
-                strengths TEXT,
-                notes TEXT,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-
-        # ترقية جدول التقييمات القديم تلقائياً إذا كان موجوداً قبل إضافة الحقول الجديدة
-        for column_name, column_type in [
-            ("attendance_status", "TEXT"),
-            ("participation", "INTEGER"),
-            ("comprehension", "INTEGER"),
-            ("application", "INTEGER"),
-            ("benefit", "INTEGER"),
-            ("discipline", "INTEGER"),
-            ("final_score", "INTEGER"),
-            ("grade", "TEXT"),
-        ]:
-            cursor.execute(
-                f"ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
-            )
-
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS training_needs(
@@ -342,17 +279,15 @@ def init_db():
             """
         )
 
-        # مراسلات الموظفين مع مدير النظام
+        # جدول اشتراكات إشعارات الهاتف للموظفين
         cursor.execute(
             """
-            CREATE TABLE IF NOT EXISTS employee_messages(
+            CREATE TABLE IF NOT EXISTS push_subscriptions(
                 id SERIAL PRIMARY KEY,
                 employee_id INTEGER NOT NULL,
-                subject TEXT NOT NULL,
-                body TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'جديدة',
-                reply TEXT,
-                replied_at TEXT,
+                endpoint TEXT NOT NULL UNIQUE,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
             """
@@ -366,104 +301,8 @@ def init_db():
                 employee_id INTEGER NOT NULL,
                 course_id INTEGER NOT NULL,
                 registered_at TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
                 UNIQUE(employee_id, course_id)
             )
-            """
-        )
-
-        # إضافة حالة الطلب للجدول القديم إذا كان الجدول موجوداً من إصدار سابق
-        cursor.execute(
-            """
-            ALTER TABLE course_registrations
-            ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'
-            """
-        )
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS training_evaluations(
-                id SERIAL PRIMARY KEY,
-                employee_id INTEGER NOT NULL,
-                course_id INTEGER NOT NULL,
-                pre_completed_at TEXT,
-                pre_current_knowledge TEXT,
-                pre_experience TEXT,
-                pre_confidence TEXT,
-                pre_expectations TEXT,
-                pre_goals TEXT,
-                pre_needs TEXT,
-                post_completed_at TEXT,
-                post_learning TEXT,
-                post_application TEXT,
-                post_benefit TEXT,
-                post_confidence TEXT,
-                post_change TEXT,
-                post_strengths TEXT,
-                post_challenges TEXT,
-                post_recommendations TEXT,
-                post_self_participation TEXT,
-                post_self_comprehension TEXT,
-                post_self_application TEXT,
-                post_self_discipline TEXT,
-                post_self_overall TEXT,
-                manager_completed_at TEXT,
-                manager_attendance TEXT,
-                manager_participation TEXT,
-                manager_comprehension TEXT,
-                manager_application TEXT,
-                manager_discipline TEXT,
-                manager_overall INTEGER,
-                manager_rating TEXT,
-                manager_notes TEXT,
-                UNIQUE(employee_id, course_id)
-            )
-            """
-        )
-
-        # إضافة أعمدة التقييم تدريجياً إذا كانت القاعدة تحتوي على جدول تقييم قديم
-        evaluation_columns = [
-            ("pre_completed_at", "TEXT"),
-            ("pre_current_knowledge", "TEXT"),
-            ("pre_experience", "TEXT"),
-            ("pre_confidence", "TEXT"),
-            ("pre_expectations", "TEXT"),
-            ("pre_goals", "TEXT"),
-            ("pre_needs", "TEXT"),
-            ("post_completed_at", "TEXT"),
-            ("post_learning", "TEXT"),
-            ("post_application", "TEXT"),
-            ("post_benefit", "TEXT"),
-            ("post_confidence", "TEXT"),
-            ("post_change", "TEXT"),
-            ("post_strengths", "TEXT"),
-            ("post_challenges", "TEXT"),
-            ("post_recommendations", "TEXT"),
-            ("post_self_participation", "TEXT"),
-            ("post_self_comprehension", "TEXT"),
-            ("post_self_application", "TEXT"),
-            ("post_self_discipline", "TEXT"),
-            ("post_self_overall", "TEXT"),
-            ("manager_completed_at", "TEXT"),
-            ("manager_attendance", "TEXT"),
-            ("manager_participation", "TEXT"),
-            ("manager_comprehension", "TEXT"),
-            ("manager_application", "TEXT"),
-            ("manager_discipline", "TEXT"),
-            ("manager_overall", "INTEGER"),
-            ("manager_rating", "TEXT"),
-            ("manager_notes", "TEXT")
-        ]
-
-        for column_name, column_type in evaluation_columns:
-            cursor.execute(
-                f"ALTER TABLE training_evaluations ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
-            )
-
-        cursor.execute(
-            """
-            UPDATE course_registrations
-            SET status='pending'
-            WHERE status IS NULL OR status=''
             """
         )
 
@@ -1109,20 +948,8 @@ def page(title, body):
                 التعاميم
             </a>
 
-            <a href="/employee-messages">
-                📩 رسائل الموظفين
-            </a>
-
             <a href="/training-needs/admin">
                 استبانة الاحتياج التدريبي
-            </a>
-
-            <a href="/admin/evaluations">
-                تقييم الموظفين
-            </a>
-
-            <a href="/reports">
-                التقارير والسجلات
             </a>
 
             <a href="/logout">
@@ -1135,28 +962,8 @@ def page(title, body):
                 بوابتي
             </a>
 
-            <a href="/employee#available-courses">
-                📚 الدورات المتوفرة
-            </a>
-
             <a href="/training-needs">
                 استبانة الاحتياج التدريبي
-            </a>
-
-            <a href="/employee/evaluations">
-                تقييماتي قبل وبعد الدورات
-            </a>
-
-            <a href="/employee/course-attendance">
-                حافظة حضور الدورة
-            </a>
-
-            <a href="/employee/training-record">
-                🎓 سجلي التدريبي
-            </a>
-
-            <a href="/employee/messages">
-                ✉️ مراسلة مدير النظام
             </a>
 
             <a href="/logout">
@@ -1188,6 +995,109 @@ def page(title, body):
         {{ body|safe }}
 
     </main>
+
+    <script>
+    (async function () {
+
+        try {
+
+            if (
+                !("serviceWorker" in navigator)
+                || !("Notification" in window)
+                || {{ "false" if session.get("role") != "employee" else "true" }}
+            ) {
+                return;
+            }
+
+            const registration =
+                await navigator.serviceWorker.register(
+                    "/sw.js"
+                );
+
+            const keyResponse =
+                await fetch(
+                    "/api/push/public-key"
+                );
+
+            const keyData =
+                await keyResponse.json();
+
+            if (
+                !keyData.publicKey
+                || Notification.permission === "denied"
+            ) {
+                return;
+            }
+
+            let permission =
+                Notification.permission;
+
+            if (permission === "default") {
+
+                permission =
+                    await Notification.requestPermission();
+            }
+
+            if (permission !== "granted") {
+                return;
+            }
+
+            const rawKey =
+                keyData.publicKey
+                    .replace(/-/g, "+")
+                    .replace(/_/g, "/");
+
+            const padding =
+                "=".repeat(
+                    (4 - rawKey.length % 4) % 4
+                );
+
+            const applicationServerKey =
+                Uint8Array.from(
+                    atob(rawKey + padding),
+                    function (char) {
+                        return char.charCodeAt(0);
+                    }
+                );
+
+            let subscription =
+                await registration.pushManager.getSubscription();
+
+            if (!subscription) {
+
+                subscription =
+                    await registration.pushManager.subscribe(
+                        {
+                            userVisibleOnly: true,
+                            applicationServerKey:
+                                applicationServerKey
+                        }
+                    );
+            }
+
+            await fetch(
+                "/api/push/subscribe",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+                    body:
+                        JSON.stringify(subscription)
+                }
+            );
+
+        } catch (error) {
+
+            console.log(
+                "Push notification setup:",
+                error
+            );
+        }
+
+    })();
+    </script>
 
     </body>
     </html>
@@ -1243,6 +1153,207 @@ def emp_required(fn):
         return fn(*args, **kwargs)
 
     return wrap
+
+
+# ============================================================
+# Web Push
+# ============================================================
+
+def send_push_to_all(title, body, url="/employee"):
+
+    if (
+        webpush is None
+        or not VAPID_PUBLIC_KEY
+        or not VAPID_PRIVATE_KEY
+    ):
+        return
+
+    rows = q(
+        """
+        SELECT
+            id,
+            endpoint,
+            p256dh,
+            auth
+        FROM push_subscriptions
+        """
+    )
+
+    payload = json.dumps(
+        {
+            "title": title,
+            "body": body,
+            "url": url
+        },
+        ensure_ascii=False
+    )
+
+    for row in rows:
+
+        subscription = {
+            "endpoint": row["endpoint"],
+            "keys": {
+                "p256dh": row["p256dh"],
+                "auth": row["auth"]
+            }
+        }
+
+        try:
+
+            webpush(
+                subscription_info=subscription,
+                data=payload,
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={
+                    "sub": VAPID_CLAIMS_EMAIL
+                }
+            )
+
+        except Exception as error:
+
+            error_text = str(error)
+
+            if (
+                "404" in error_text
+                or "410" in error_text
+            ):
+
+                try:
+
+                    q(
+                        """
+                        DELETE FROM push_subscriptions
+                        WHERE id=?
+                        """,
+                        (row["id"],),
+                        commit=True
+                    )
+
+                except Exception:
+                    pass
+
+
+@app.route("/api/push/public-key")
+def push_public_key():
+
+    return jsonify(
+        {
+            "publicKey": VAPID_PUBLIC_KEY
+        }
+    )
+
+
+@app.route(
+    "/api/push/subscribe",
+    methods=["POST"]
+)
+@emp_required
+def push_subscribe():
+
+    data = request.get_json(
+        silent=True
+    ) or {}
+
+    endpoint = str(
+        data.get("endpoint", "")
+    ).strip()
+
+    keys = data.get("keys") or {}
+
+    p256dh = str(
+        keys.get("p256dh", "")
+    ).strip()
+
+    auth = str(
+        keys.get("auth", "")
+    ).strip()
+
+    if not endpoint or not p256dh or not auth:
+
+        return jsonify(
+            {
+                "ok": False,
+                "message": "بيانات الاشتراك غير مكتملة"
+            }
+        ), 400
+
+    q(
+        """
+        INSERT INTO push_subscriptions(
+            employee_id,
+            endpoint,
+            p256dh,
+            auth,
+            created_at
+        )
+        VALUES(
+            ?,
+            ?,
+            ?,
+            ?,
+            ?
+        )
+        ON CONFLICT(endpoint)
+        DO UPDATE SET
+            employee_id=EXCLUDED.employee_id,
+            p256dh=EXCLUDED.p256dh,
+            auth=EXCLUDED.auth,
+            created_at=EXCLUDED.created_at
+        """,
+        (
+            session.get("employee_id"),
+            endpoint,
+            p256dh,
+            auth,
+            datetime.now().strftime(
+                "%Y-%m-%d %H:%M"
+            )
+        ),
+        commit=True
+    )
+
+    return jsonify(
+        {
+            "ok": True
+        }
+    )
+
+
+@app.route(
+    "/api/push/unsubscribe",
+    methods=["POST"]
+)
+@emp_required
+def push_unsubscribe():
+
+    data = request.get_json(
+        silent=True
+    ) or {}
+
+    endpoint = str(
+        data.get("endpoint", "")
+    ).strip()
+
+    if endpoint:
+
+        q(
+            """
+            DELETE FROM push_subscriptions
+            WHERE employee_id=?
+            AND endpoint=?
+            """,
+            (
+                session.get("employee_id"),
+                endpoint
+            ),
+            commit=True
+        )
+
+    return jsonify(
+        {
+            "ok": True
+        }
+    )
 
 
 # ============================================================
@@ -1780,84 +1891,6 @@ def admin_dashboard():
         </div>
 
 
-        <!-- تقييم الموظفين -->
-
-        <div class="card">
-
-            <div class="big">
-                ⭐
-            </div>
-
-            <h3>
-                تقييم الموظفين
-            </h3>
-
-            <p>
-                تقييم الموظفين بعد إتمام الدورات التدريبية ومتابعة مستوى الاستفادة.
-            </p>
-
-            <a
-                class="btn"
-                href="/evaluations"
-            >
-                فتح تقييم الموظفين
-            </a>
-
-        </div>
-
-
-        <!-- تقييم الموظفين -->
-
-        <div class="card">
-
-            <div class="big">
-                📊
-            </div>
-
-            <h3>
-                تقييم الموظفين قبل وبعد الدورات
-            </h3>
-
-            <p>
-                متابعة التقييم القبلي والبعدي واستكمال التقييم النهائي للموظفين.
-            </p>
-
-            <a
-                class="btn"
-                href="/admin/evaluations"
-            >
-                فتح تقييمات الموظفين
-            </a>
-
-        </div>
-
-
-        <!-- التقارير والسجلات -->
-
-        <div class="card">
-
-            <div class="big">
-                📄
-            </div>
-
-            <h3>
-                التقارير والسجلات التدريبية
-            </h3>
-
-            <p>
-                استخراج تقارير التدريب بصيغة Excel وPDF ومتابعة السجل التدريبي للموظفين.
-            </p>
-
-            <a
-                class="btn"
-                href="/reports"
-            >
-                فتح التقارير
-            </a>
-
-        </div>
-
-
         <!-- مدير النظام -->
 
         <div class="card">
@@ -1955,16 +1988,8 @@ def admin_dashboard():
                 التعاميم
             </a>
 
-            <a href="/employee-messages">
-                📩 رسائل الموظفين
-            </a>
-
             <a href="/training-needs/admin">
                 استبانة الاحتياج التدريبي
-            </a>
-
-            <a href="/evaluations">
-                تقييم الموظفين
             </a>
 
             <a href="/logout">
@@ -2380,6 +2405,14 @@ def delete_employee(employee_id):
 
         cursor.execute(
             """
+            DELETE FROM push_subscriptions
+            WHERE employee_id=%s
+            """,
+            (employee_id,)
+        )
+
+        cursor.execute(
+            """
             DELETE FROM course_registrations
             WHERE employee_id=%s
             """,
@@ -2545,6 +2578,12 @@ def courses():
                 commit=True
             )
 
+            send_push_to_all(
+                "📢 دورة تدريبية جديدة",
+                notification_body,
+                "/employee#available-courses"
+            )
+
             flash(
                 "تمت إضافة الدورة وإشعار الموظفين بوجود دورة تدريبية جديدة."
             )
@@ -2561,14 +2600,7 @@ def courses():
                 SELECT COUNT(*)
                 FROM course_registrations cr
                 WHERE cr.course_id=c.id
-                AND cr.status='approved'
-            ) AS registered_count,
-            (
-                SELECT COUNT(*)
-                FROM course_registrations cr_pending
-                WHERE cr_pending.course_id=c.id
-                AND cr_pending.status='pending'
-            ) AS pending_count
+            ) AS registered_count
         FROM courses c
         ORDER BY c.id DESC
         """
@@ -2687,10 +2719,6 @@ def courses():
 
                 <td>
                     {row["registered_count"] or 0}
-                    <br>
-                    <small style="color:#9a6700;">
-                        ⏳ طلبات معلقة: {row["pending_count"] or 0}
-                    </small>
                 </td>
 
                 <td>
@@ -3046,15 +3074,6 @@ def delete_course(course_id):
             (course_id,)
         )
 
-        # حذف حافظة حضور الدورة المرتبطة بها
-        cursor.execute(
-            """
-            DELETE FROM course_attendance
-            WHERE course_id=%s
-            """,
-            (course_id,)
-        )
-
         # حذف الدورة
         cursor.execute(
             """
@@ -3091,7 +3110,7 @@ def delete_course(course_id):
 
 
 # ============================================================
-# عرض طلبات الموظفين المسجلين في الدورة
+# عرض الموظفين المسجلين في الدورة
 # ============================================================
 
 @app.route(
@@ -3125,7 +3144,6 @@ def course_registrations(course_id):
         SELECT
             cr.id,
             cr.registered_at,
-            cr.status,
             e.name,
             e.department,
             e.job,
@@ -3135,37 +3153,16 @@ def course_registrations(course_id):
         JOIN employees e
             ON e.id=cr.employee_id
         WHERE cr.course_id=?
-        ORDER BY
-            CASE
-                WHEN cr.status='pending' THEN 0
-                WHEN cr.status='approved' THEN 1
-                ELSE 2
-            END,
-            cr.id DESC
+        ORDER BY cr.id DESC
         """,
         (course_id,)
-    )
-
-    approved_count = sum(
-        1 for row in rows
-        if row["status"] == "approved"
-    )
-
-    pending_count = sum(
-        1 for row in rows
-        if row["status"] == "pending"
-    )
-
-    rejected_count = sum(
-        1 for row in rows
-        if row["status"] == "rejected"
     )
 
     table = """
     <div class="card">
 
         <h3>
-            👥 طلبات التسجيل في الدورة
+            👥 الموظفون المسجلون في الدورة
         </h3>
 
         <p>
@@ -3173,13 +3170,7 @@ def course_registrations(course_id):
         </p>
 
         <p>
-            المقاعد المحددة: <strong>COURSE_SEATS</strong>
-            &nbsp; | &nbsp;
-            تمت الموافقة: <strong>APPROVED_COUNT</strong>
-            &nbsp; | &nbsp;
-            بانتظار الموافقة: <strong>PENDING_COUNT</strong>
-            &nbsp; | &nbsp;
-            مرفوض: <strong>REJECTED_COUNT</strong>
+            عدد المسجلين: <strong>REGISTERED_COUNT</strong>
         </p>
 
     </div>
@@ -3193,95 +3184,13 @@ def course_registrations(course_id):
             <th>المسمى الوظيفي</th>
             <th>الهاتف</th>
             <th>البريد الإلكتروني</th>
-            <th>تاريخ الطلب</th>
-            <th>الحالة</th>
-            <th>الإجراء</th>
+            <th>تاريخ التسجيل</th>
         </tr>
     """
 
     if rows:
 
         for index, row in enumerate(rows, 1):
-
-            status = row["status"] or "pending"
-
-            if status == "approved":
-
-                status_html = """
-                <span style="color:#2f6f3e;font-weight:bold;">
-                    ✅ تمت الموافقة
-                </span>
-                """
-
-                action_html = """
-                <span style="color:#2f6f3e;font-weight:bold;">
-                    مسجل في الدورة
-                </span>
-                """
-
-            elif status == "rejected":
-
-                status_html = """
-                <span style="color:#b42318;font-weight:bold;">
-                    ❌ مرفوض
-                </span>
-                """
-
-                action_html = f"""
-                <form
-                    method="post"
-                    action="/courses/registrations/{course_id}/approve/{row["id"]}"
-                    style="margin:0;"
-                >
-                    <button
-                        type="submit"
-                        style="background:#2f6f3e;white-space:nowrap;"
-                    >
-                        ✅ موافقة
-                    </button>
-                </form>
-                """
-
-            else:
-
-                status_html = """
-                <span style="color:#9a6700;font-weight:bold;">
-                    ⏳ بانتظار الموافقة
-                </span>
-                """
-
-                action_html = f"""
-                <div
-                    style="display:flex;gap:8px;flex-wrap:wrap;"
-                >
-                    <form
-                        method="post"
-                        action="/courses/registrations/{course_id}/approve/{row["id"]}"
-                        style="margin:0;"
-                    >
-                        <button
-                            type="submit"
-                            style="background:#2f6f3e;white-space:nowrap;"
-                        >
-                            ✅ موافقة
-                        </button>
-                    </form>
-
-                    <form
-                        method="post"
-                        action="/courses/registrations/{course_id}/reject/{row["id"]}"
-                        style="margin:0;"
-                        onsubmit="return confirm('هل أنت متأكد من رفض طلب تسجيل هذا الموظف؟');"
-                    >
-                        <button
-                            type="submit"
-                            style="background:#b42318;white-space:nowrap;"
-                        >
-                            ❌ رفض
-                        </button>
-                    </form>
-                </div>
-                """
 
             table += f"""
             <tr>
@@ -3314,14 +3223,6 @@ def course_registrations(course_id):
                     {row["registered_at"]}
                 </td>
 
-                <td>
-                    {status_html}
-                </td>
-
-                <td>
-                    {action_html}
-                </td>
-
             </tr>
             """
 
@@ -3330,8 +3231,8 @@ def course_registrations(course_id):
         table += """
         <tr>
 
-            <td colspan="9">
-                لا توجد طلبات تسجيل في هذه الدورة حتى الآن.
+            <td colspan="7">
+                لا يوجد موظفون مسجلون في هذه الدورة حتى الآن.
             </td>
 
         </tr>
@@ -3340,32 +3241,17 @@ def course_registrations(course_id):
     table += "</table>"
 
     course_title = course["title"] or ""
-    course_seats = int(course["seats"] or 0)
-    course_seats_text = (
-        str(course_seats)
-        if course_seats > 0
-        else "غير محدد"
-    )
 
     table = table.replace(
         "COURSE_TITLE",
         course_title
     ).replace(
-        "COURSE_SEATS",
-        course_seats_text
-    ).replace(
-        "APPROVED_COUNT",
-        str(approved_count)
-    ).replace(
-        "PENDING_COUNT",
-        str(pending_count)
-    ).replace(
-        "REJECTED_COUNT",
-        str(rejected_count)
+        "REGISTERED_COUNT",
+        str(len(rows))
     )
 
     return page(
-        "طلبات التسجيل في الدورة",
+        "الموظفون المسجلون في الدورة",
         table
         + """
         <a
@@ -3380,188 +3266,7 @@ def course_registrations(course_id):
 
 
 # ============================================================
-# الموافقة على طلب تسجيل الموظف
-# ============================================================
-
-@app.route(
-    "/courses/registrations/<int:course_id>/approve/<int:registration_id>",
-    methods=["POST"]
-)
-@admin_required
-def approve_course_registration(course_id, registration_id):
-
-    course = q(
-        """
-        SELECT id, title, seats
-        FROM courses
-        WHERE id=?
-        """,
-        (course_id,),
-        one=True
-    )
-
-    if not course:
-
-        flash(
-            "الدورة المطلوبة غير موجودة."
-        )
-
-        return redirect(
-            url_for("courses")
-        )
-
-    registration = q(
-        """
-        SELECT id, status
-        FROM course_registrations
-        WHERE id=?
-        AND course_id=?
-        """,
-        (registration_id, course_id),
-        one=True
-    )
-
-    if not registration:
-
-        flash(
-            "طلب التسجيل المطلوب غير موجود."
-        )
-
-        return redirect(
-            url_for(
-                "course_registrations",
-                course_id=course_id
-            )
-        )
-
-    if registration["status"] == "approved":
-
-        flash(
-            "تمت الموافقة على هذا الطلب مسبقاً."
-        )
-
-        return redirect(
-            url_for(
-                "course_registrations",
-                course_id=course_id
-            )
-        )
-
-    seats = int(course["seats"] or 0)
-
-    if seats > 0:
-
-        count_row = q(
-            """
-            SELECT COUNT(*) AS total
-            FROM course_registrations
-            WHERE course_id=?
-            AND status='approved'
-            """,
-            (course_id,),
-            one=True
-        )
-
-        approved_count = int(
-            count_row["total"] or 0
-        )
-
-        if approved_count >= seats:
-
-            flash(
-                "لا يمكن الموافقة على الطلب لأن عدد المقاعد المحددة للدورة مكتمل بالفعل."
-            )
-
-            return redirect(
-                url_for(
-                    "course_registrations",
-                    course_id=course_id
-                )
-            )
-
-    q(
-        """
-        UPDATE course_registrations
-        SET status='approved'
-        WHERE id=?
-        AND course_id=?
-        """,
-        (registration_id, course_id),
-        commit=True
-    )
-
-    flash(
-        "تمت الموافقة على طلب تسجيل الموظف بنجاح."
-    )
-
-    return redirect(
-        url_for(
-            "course_registrations",
-            course_id=course_id
-        )
-    )
-
-
-# ============================================================
-# رفض طلب تسجيل الموظف
-# ============================================================
-
-@app.route(
-    "/courses/registrations/<int:course_id>/reject/<int:registration_id>",
-    methods=["POST"]
-)
-@admin_required
-def reject_course_registration(course_id, registration_id):
-
-    registration = q(
-        """
-        SELECT id, status
-        FROM course_registrations
-        WHERE id=?
-        AND course_id=?
-        """,
-        (registration_id, course_id),
-        one=True
-    )
-
-    if not registration:
-
-        flash(
-            "طلب التسجيل المطلوب غير موجود."
-        )
-
-        return redirect(
-            url_for(
-                "course_registrations",
-                course_id=course_id
-            )
-        )
-
-    q(
-        """
-        UPDATE course_registrations
-        SET status='rejected'
-        WHERE id=?
-        AND course_id=?
-        """,
-        (registration_id, course_id),
-        commit=True
-    )
-
-    flash(
-        "تم رفض طلب تسجيل الموظف."
-    )
-
-    return redirect(
-        url_for(
-            "course_registrations",
-            course_id=course_id
-        )
-    )
-
-
-# ============================================================
-# طلب تسجيل الموظف في الدورة
+# تسجيل الموظف في الدورة
 # ============================================================
 
 @app.route(
@@ -3595,7 +3300,7 @@ def register_course(course_id):
 
     existing = q(
         """
-        SELECT id, status
+        SELECT id
         FROM course_registrations
         WHERE employee_id=?
         AND course_id=?
@@ -3606,45 +3311,15 @@ def register_course(course_id):
 
     if existing:
 
-        if existing["status"] == "approved":
-
-            flash(
-                "تمت الموافقة على تسجيلك في هذه الدورة بالفعل."
-            )
-
-        elif existing["status"] == "pending":
-
-            flash(
-                "تم إرسال طلب التسجيل مسبقاً، وهو بانتظار موافقة المدير."
-            )
-
-        else:
-
-            # السماح للموظف بإعادة تقديم الطلب بعد الرفض
-            q(
-                """
-                UPDATE course_registrations
-                SET status='pending', registered_at=?
-                WHERE id=?
-                """,
-                (
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    ),
-                    existing["id"]
-                ),
-                commit=True
-            )
-
-            flash(
-                f"تمت إعادة إرسال طلب التسجيل في دورة «{course['title']}»، وهو بانتظار موافقة المدير."
-            )
+        flash(
+            "أنت مسجل بالفعل في هذه الدورة."
+        )
 
         return redirect(
             url_for("employee_portal")
         )
 
-    seats = int(course["seats"] or 0)
+    seats = course["seats"] or 0
 
     if seats > 0:
 
@@ -3653,20 +3328,19 @@ def register_course(course_id):
             SELECT COUNT(*) AS total
             FROM course_registrations
             WHERE course_id=?
-            AND status='approved'
             """,
             (course_id,),
             one=True
         )
 
-        approved_count = int(
+        registered_count = int(
             count_row["total"] or 0
         )
 
-        if approved_count >= seats:
+        if registered_count >= seats:
 
             flash(
-                "عذراً، اكتمل عدد الدورة المحدد. نتمنى لك التوفيق في دورة أخرى."
+                "عذراً، اكتمل عدد المقاعد المتاحة لهذه الدورة."
             )
 
             return redirect(
@@ -3680,14 +3354,12 @@ def register_course(course_id):
             INSERT INTO course_registrations(
                 employee_id,
                 course_id,
-                registered_at,
-                status
+                registered_at
             )
             VALUES(
                 ?,
                 ?,
-                ?,
-                'pending'
+                ?
             )
             """,
             (
@@ -3701,13 +3373,13 @@ def register_course(course_id):
         )
 
         flash(
-            f"تم إرسال طلب التسجيل في دورة «{course['title']}» إلى المدير للموافقة."
+            f"تم تسجيلك في دورة «{course['title']}» بنجاح."
         )
 
     except Exception:
 
         flash(
-            "تعذر إرسال طلب التسجيل. ربما تم التسجيل فيها مسبقاً."
+            "تعذر تسجيلك في الدورة. ربما تم التسجيل فيها مسبقاً."
         )
 
     return redirect(
@@ -3971,7 +3643,6 @@ def attendance():
             <th>الدورة</th>
             <th>الحالة</th>
             <th>التاريخ</th>
-            <th>إجراء</th>
         </tr>
     """
 
@@ -4015,1098 +3686,10 @@ def attendance():
 
     table += "</table>"
 
-    attendance_links = """
-    <div class="card">
-        <h3>📋 حافظة حضور الدورة</h3>
-        <p>متابعة حضور الموظفين اليومي، تأكيد الحضور من مدير التطبيق، ثم اعتماد الحافظة نهائياً لدى مدير النظام.</p>
-        <a class="btn" href="/attendance/manager" style="background:#2f6f3e;">تأكيد حضور الموظفين</a>
-        <a class="btn" href="/attendance/final" style="background:#123b5d;">الحافظة النهائية لمدير النظام</a>
-    </div>
-    """
-
     return page(
         "الحضور والغياب",
-        attendance_links + form + table
+        form + table
     )
-
-
-
-# ============================================================
-# حافظة حضور الدورة لدى الموظف
-# ============================================================
-
-@app.route("/employee/course-attendance", methods=["GET", "POST"])
-@emp_required
-def employee_course_attendance():
-
-    employee_id = session.get("employee_id")
-    today = date.today()
-    today_text = today.strftime("%Y-%m-%d")
-
-    employee = q(
-        "SELECT * FROM employees WHERE id=?",
-        (employee_id,),
-        one=True
-    )
-
-    if not employee:
-        session.clear()
-        return redirect(url_for("employee_login"))
-
-    if request.method == "POST":
-        course_id = request.form.get("course_id", "").strip()
-        course = q(
-            "SELECT * FROM courses WHERE id=?",
-            (course_id,),
-            one=True
-        )
-
-        if not course:
-            flash("الدورة المطلوبة غير موجودة.")
-            return redirect(url_for("employee_course_attendance"))
-
-        registration = q(
-            """
-            SELECT id FROM course_registrations
-            WHERE employee_id=? AND course_id=? AND status='approved'
-            """,
-            (employee_id, course_id),
-            one=True
-        )
-
-        if not registration:
-            flash("لا يمكنك تسجيل الحضور في دورة لم تتم الموافقة على تسجيلك فيها.")
-            return redirect(url_for("employee_course_attendance"))
-
-        start_date = _parse_course_date(course["start_date"])
-        end_date = _parse_course_date(course["end_date"])
-
-        if start_date and today < start_date:
-            flash("لم يبدأ موعد الدورة بعد، وسيظهر تسجيل الحضور من أول يوم في الدورة.")
-            return redirect(url_for("employee_course_attendance"))
-
-        if end_date and today > end_date:
-            flash("انتهت فترة تسجيل الحضور لهذه الدورة.")
-            return redirect(url_for("employee_course_attendance"))
-
-        existing = q(
-            """
-            SELECT id FROM course_attendance
-            WHERE employee_id=? AND course_id=? AND attendance_date=?
-            """,
-            (employee_id, course_id, today_text),
-            one=True
-        )
-
-        if existing:
-            flash("تم تسجيل حضورك لهذا اليوم مسبقاً، وتم إرسال السجل إلى مدير التطبيق للتأكيد.")
-            return redirect(url_for("employee_course_attendance"))
-
-        q(
-            """
-            INSERT INTO course_attendance(
-                employee_id, course_id, attendance_date, employee_status, employee_marked_at
-            )
-            VALUES(?, ?, ?, 'حاضر', ?)
-            """,
-            (
-                employee_id,
-                course_id,
-                today_text,
-                datetime.now().strftime("%Y-%m-%d %H:%M")
-            ),
-            commit=True
-        )
-
-        flash("تم تسجيل حضورك لهذا اليوم وإرسال حافظة الحضور إلى مدير التطبيق للتأكيد.")
-        return redirect(url_for("employee_course_attendance"))
-
-    rows = q(
-        """
-        SELECT
-            c.id AS course_id,
-            c.title,
-            c.start_date,
-            c.end_date,
-            ca.id AS attendance_id,
-            ca.attendance_date,
-            ca.employee_status,
-            ca.employee_marked_at,
-            ca.manager_status,
-            ca.manager_confirmed_at,
-            ca.system_finalized_at
-        FROM courses c
-        JOIN course_registrations cr
-            ON cr.course_id=c.id
-            AND cr.employee_id=?
-            AND cr.status='approved'
-        LEFT JOIN course_attendance ca
-            ON ca.course_id=c.id
-            AND ca.employee_id=?
-            AND ca.attendance_date=?
-        ORDER BY c.id DESC
-        """,
-        (employee_id, employee_id, today_text)
-    )
-
-    history = q(
-        """
-        SELECT
-            ca.*,
-            c.title AS course_title
-        FROM course_attendance ca
-        JOIN courses c ON c.id=ca.course_id
-        WHERE ca.employee_id=?
-        ORDER BY ca.attendance_date DESC, ca.id DESC
-        """,
-        (employee_id,)
-    )
-
-    html = """
-    <div class="card">
-        <h2>📋 حافظة حضور الدورة</h2>
-        <p>من أول يوم في الدورة يدخل الموظف إلى هذه الحافظة ويسجل «حاضر» عن حضوره في ذلك اليوم. بعد ذلك يصل السجل إلى مدير التطبيق لتأكيد الحضور بنعم أو لا، ثم يظهر في الحافظة النهائية لدى مدير النظام.</p>
-    </div>
-    """
-
-    if not rows:
-        html += '<div class="empty">لا توجد حالياً دورات تمت الموافقة على تسجيلك فيها.</div>'
-    else:
-        for row in rows:
-            start_date = _parse_course_date(row["start_date"])
-            end_date = _parse_course_date(row["end_date"])
-            can_mark = (not start_date or today >= start_date) and (not end_date or today <= end_date)
-
-            if row["attendance_id"]:
-                status_text = "✅ تم تسجيل حاضر اليوم، بانتظار تأكيد مدير التطبيق."
-                if row["manager_status"] == "نعم":
-                    status_text = "✅ تم تأكيد الحضور من مدير التطبيق: حاضر."
-                elif row["manager_status"] == "لا":
-                    status_text = "❌ تم تأكيد الحالة من مدير التطبيق: غائب."
-                if row["system_finalized_at"]:
-                    status_text += "<br>📌 تم اعتماد السجل نهائياً لدى مدير النظام."
-
-                action = f'''<div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;">{status_text}</div>'''
-            elif can_mark:
-                action = f'''
-                <form method="post">
-                    <input type="hidden" name="course_id" value="{row["course_id"]}">
-                    <button type="submit" style="background:#2f6f3e;">حاضر - تسجيل حضور اليوم</button>
-                </form>
-                '''
-            elif start_date and today < start_date:
-                action = f'<div class="alert">تبدأ الدورة بتاريخ {row["start_date"]}، وسيظهر زر تسجيل الحضور من أول يوم.</div>'
-            else:
-                action = '<div class="alert">انتهت فترة تسجيل الحضور لهذه الدورة.</div>'
-
-            html += f'''
-            <div class="card">
-                <h3>📚 {row["title"]}</h3>
-                <p><strong>تاريخ البداية:</strong> {row["start_date"] or "غير محدد"}<br>
-                <strong>تاريخ النهاية:</strong> {row["end_date"] or "غير محدد"}</p>
-                {action}
-            </div>
-            '''
-
-    html += '''
-    <div class="card">
-        <h3>سجل حافظة حضوري</h3>
-        <table>
-            <tr>
-                <th>الدورة</th>
-                <th>التاريخ</th>
-                <th>تسجيل الموظف</th>
-                <th>تأكيد مدير التطبيق</th>
-                <th>الاعتماد النهائي</th>
-            </tr>
-    '''
-
-    if history:
-        for row in history:
-            manager_status = row["manager_status"] or "بانتظار التأكيد"
-            final_status = "معتمد نهائياً" if row["system_finalized_at"] else "غير معتمد نهائياً"
-            html += f'''
-            <tr>
-                <td>{row["course_title"]}</td>
-                <td>{row["attendance_date"]}</td>
-                <td>{row["employee_status"]}</td>
-                <td>{manager_status}</td>
-                <td>{final_status}</td>
-            </tr>
-            '''
-    else:
-        html += '<tr><td colspan="5">لا توجد سجلات حضور حتى الآن.</td></tr>'
-
-    html += '</table></div>'
-
-    return page("حافظة حضور الدورة", html)
-
-
-# ============================================================
-# تأكيد حافظة الحضور لدى مدير التطبيق
-# ============================================================
-
-def _course_day_list(course):
-
-    start_date = _parse_course_date(course["start_date"])
-    end_date = _parse_course_date(course["end_date"])
-
-    if not start_date:
-        start_date = date.today()
-
-    if not end_date or end_date < start_date:
-        end_date = start_date
-
-    days = []
-    current = start_date
-
-    while current <= end_date:
-        days.append(current.strftime("%Y-%m-%d"))
-        current = current.fromordinal(current.toordinal() + 1)
-
-    return days
-
-
-@app.route("/attendance/manager", methods=["GET", "POST"])
-@admin_required
-def attendance_manager():
-
-    selected_course_id = request.args.get("course_id", "").strip()
-    selected_date_query = request.args.get("attendance_date", "").strip()
-
-    if request.method == "POST":
-        employee_id = request.form.get("employee_id", "").strip()
-        course_id = request.form.get("course_id", "").strip()
-        attendance_date = request.form.get("attendance_date", "").strip()
-        manager_status = request.form.get("manager_status", "").strip()
-        return_course_id = request.form.get("return_course_id", course_id).strip()
-        return_date = request.form.get("return_date", attendance_date).strip()
-
-        if manager_status not in ("نعم", "لا"):
-            flash("يرجى اختيار نعم أو لا لتأكيد الحضور.")
-            return redirect(url_for("attendance_manager"))
-
-        course = q(
-            "SELECT * FROM courses WHERE id=?",
-            (course_id,),
-            one=True
-        )
-
-        employee = q(
-            "SELECT * FROM employees WHERE id=?",
-            (employee_id,),
-            one=True
-        )
-
-        if not course or not employee:
-            flash("بيانات الموظف أو الدورة المطلوبة غير موجودة.")
-            return redirect(url_for("attendance_manager"))
-
-        registration = q(
-            """
-            SELECT id FROM course_registrations
-            WHERE employee_id=? AND course_id=? AND status='approved'
-            """,
-            (employee_id, course_id),
-            one=True
-        )
-
-        if not registration:
-            flash("الموظف غير مسجل بالموافقة في هذه الدورة.")
-            return redirect(url_for("attendance_manager"))
-
-        if attendance_date not in _course_day_list(course):
-            flash("تاريخ الحضور خارج مدة الدورة.")
-            return redirect(url_for("attendance_manager"))
-
-        existing = q(
-            """
-            SELECT id, employee_status
-            FROM course_attendance
-            WHERE employee_id=? AND course_id=? AND attendance_date=?
-            """,
-            (employee_id, course_id, attendance_date),
-            one=True
-        )
-
-        if existing:
-            q(
-                """
-                UPDATE course_attendance
-                SET manager_status=?, manager_confirmed_at=?
-                WHERE id=?
-                """,
-                (
-                    manager_status,
-                    datetime.now().strftime("%Y-%m-%d %H:%M"),
-                    existing["id"]
-                ),
-                commit=True
-            )
-            attendance_id = existing["id"]
-        else:
-            q(
-                """
-                INSERT INTO course_attendance(
-                    employee_id,
-                    course_id,
-                    attendance_date,
-                    employee_status,
-                    employee_marked_at,
-                    manager_status,
-                    manager_confirmed_at
-                )
-                VALUES(?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    employee_id,
-                    course_id,
-                    attendance_date,
-                    "حاضر" if manager_status == "نعم" else "لم يسجل",
-                    datetime.now().strftime("%Y-%m-%d %H:%M") if manager_status == "نعم" else None,
-                    manager_status,
-                    datetime.now().strftime("%Y-%m-%d %H:%M")
-                ),
-                commit=True
-            )
-            created = q(
-                """
-                SELECT id FROM course_attendance
-                WHERE employee_id=? AND course_id=? AND attendance_date=?
-                """,
-                (employee_id, course_id, attendance_date),
-                one=True
-            )
-            attendance_id = created["id"]
-
-        final_status = "حاضر" if manager_status == "نعم" else "غائب"
-
-        existing_attendance = q(
-            """
-            SELECT id FROM attendance
-            WHERE employee_id=? AND course_id=? AND date=?
-            """,
-            (employee_id, course_id, attendance_date),
-            one=True
-        )
-
-        if existing_attendance:
-            q(
-                "UPDATE attendance SET status=? WHERE id=?",
-                (final_status, existing_attendance["id"]),
-                commit=True
-            )
-        else:
-            q(
-                """
-                INSERT INTO attendance(employee_id, course_id, status, date)
-                VALUES(?, ?, ?, ?)
-                """,
-                (employee_id, course_id, final_status, attendance_date),
-                commit=True
-            )
-
-        flash(f"تم تأكيد سجل {employee['name']} في دورة «{course['title']}» بتاريخ {attendance_date}: {final_status}.")
-        return redirect(url_for("attendance_manager", course_id=return_course_id, attendance_date=return_date))
-
-    courses = q(
-        """
-        SELECT * FROM courses
-        ORDER BY id DESC
-        """
-    )
-
-    html = '''
-    <div class="card">
-        <h2>👨‍💼 تأكيد حافظة حضور الموظفين</h2>
-        <p>تصل هنا حافظة حضور الموظفين من بواباتهم. يظهر كل موظف وافق المدير على تسجيله في الدورة لكل يوم من أيام الدورة، ويؤكد مدير التطبيق الحضور بنعم أو لا. إذا لم يسجل الموظف «حاضر» من بوابته، يستطيع مدير التطبيق تثبيت الحالة «لا - غائب» أو «نعم - حاضر» حسب الحضور الفعلي.</p>
-    </div>
-    '''
-
-    if not courses:
-        html += '<div class="empty">لا توجد دورات حتى الآن.</div>'
-    else:
-        for course in courses:
-            employees = q(
-                """
-                SELECT e.id, e.name, e.department, e.job
-                FROM employees e
-                JOIN course_registrations cr ON cr.employee_id=e.id
-                WHERE cr.course_id=? AND cr.status='approved'
-                ORDER BY e.name
-                """,
-                (course["id"],)
-            )
-
-            if not employees:
-                continue
-
-            course_days = _course_day_list(course)
-            start_date = _parse_course_date(course["start_date"])
-            end_date = _parse_course_date(course["end_date"])
-            today = date.today()
-
-            # عرض اليوم المطلوب من مدير التطبيق، وإلا اليوم الحالي أو أقرب يوم مناسب.
-            selected_day = today.strftime("%Y-%m-%d")
-            if selected_course_id == str(course["id"]) and selected_date_query in course_days:
-                selected_day = selected_date_query
-            elif selected_day not in course_days:
-                if start_date and today < start_date:
-                    selected_day = course_days[0]
-                else:
-                    selected_day = course_days[-1]
-
-            day_links = "<div style='margin-bottom:15px;'><strong>أيام الدورة:</strong> "
-            for course_day in course_days:
-                marker = "background:#123b5d;" if course_day == selected_day else "background:#666;"
-                day_links += f'<a class="btn" href="/attendance/manager?course_id={course["id"]}&attendance_date={course_day}" style="{marker}margin:3px;">{course_day}</a>'
-            day_links += "</div>"
-
-            html += f'''\n            <div class="card">\n                <h3>📚 {course["title"]}</h3>\n                <p><strong>مدة الدورة:</strong> {course["start_date"] or "غير محدد"} إلى {course["end_date"] or "غير محدد"}</p>\n                {day_links}
-                <p><strong>يوم الحضور المعروض:</strong> {selected_day}</p>\n            '''
-
-            html += '''\n            <table>\n                <tr>\n                    <th>الموظف</th>\n                    <th>الإدارة</th>\n                    <th>تسجيل الموظف</th>\n                    <th>تأكيد مدير التطبيق</th>\n                    <th>الإجراء</th>\n                </tr>\n            '''
-
-            for employee in employees:
-                record = q(
-                    """
-                    SELECT * FROM course_attendance
-                    WHERE employee_id=? AND course_id=? AND attendance_date=?
-                    """,
-                    (employee["id"], course["id"], selected_day),
-                    one=True
-                )
-
-                employee_mark = record["employee_status"] if record else "لم يسجل"
-                manager_status = record["manager_status"] if record else None
-
-                if manager_status == "نعم":
-                    manager_text = "نعم - حاضر"
-                    action = '<span class="alert" style="display:inline-block;background:#e9f7ef;border-right:6px solid #2f6f3e;">تم التأكيد</span>'
-                elif manager_status == "لا":
-                    manager_text = "لا - غائب"
-                    action = '<span class="alert" style="display:inline-block;background:#fff1f0;border-right:6px solid #b42318;">تم التأكيد</span>'
-                else:
-                    manager_text = "بانتظار التأكيد"
-                    action = f'''\n                    <form method="post" style="display:inline-block;margin-left:6px;">\n                        <input type="hidden" name="employee_id" value="{employee["id"]}">\n                        <input type="hidden" name="course_id" value="{course["id"]}">\n                        <input type="hidden" name="attendance_date" value="{selected_day}">\n                        <input type="hidden" name="manager_status" value="نعم">\n                        <button type="submit" style="background:#2f6f3e;">نعم - حاضر</button>\n                    </form>\n                    <form method="post" style="display:inline-block;">\n                        <input type="hidden" name="employee_id" value="{employee["id"]}">\n                        <input type="hidden" name="course_id" value="{course["id"]}">\n                        <input type="hidden" name="attendance_date" value="{selected_day}">\n                        <input type="hidden" name="manager_status" value="لا">\n                        <button type="submit" style="background:#b42318;">لا - غائب</button>\n                    </form>\n                    '''
-
-                html += f'''\n                <tr>\n                    <td>{employee["name"]}</td>\n                    <td>{employee["department"] or ""}</td>\n                    <td>{employee_mark}</td>\n                    <td>{manager_text}</td>\n                    <td>{action}</td>\n                </tr>\n                '''
-
-            html += '</table></div>'
-
-    html += '<a class="btn" href="/attendance/final" style="background:#123b5d;">فتح الحافظة النهائية لمدير النظام</a>'
-    return page("تأكيد حضور الموظفين", html)
-
-
-# ============================================================
-# الحافظة النهائية للحضور لدى مدير النظام
-# ============================================================
-
-@app.route("/attendance/final", methods=["GET", "POST"])
-@admin_required
-def attendance_final():
-
-    if request.method == "POST":
-        course_id = request.form.get("course_id", "").strip()
-        course = q("SELECT * FROM courses WHERE id=?", (course_id,), one=True)
-
-        if not course:
-            flash("الدورة المطلوبة غير موجودة.")
-            return redirect(url_for("attendance_final"))
-
-        employees = q(
-            """
-            SELECT e.id
-            FROM employees e
-            JOIN course_registrations cr ON cr.employee_id=e.id
-            WHERE cr.course_id=? AND cr.status='approved'
-            """,
-            (course_id,)
-        )
-
-        days = _course_day_list(course)
-        expected_count = len(employees) * len(days)
-        confirmed_count = q(
-            """
-            SELECT COUNT(*) AS total
-            FROM course_attendance
-            WHERE course_id=? AND manager_status IS NOT NULL
-            """,
-            (course_id,),
-            one=True
-        )
-
-        if expected_count == 0:
-            flash("لا توجد أسماء موظفين معتمدة في هذه الدورة حتى الآن.")
-            return redirect(url_for("attendance_final"))
-
-        if int(confirmed_count["total"] or 0) != expected_count:
-            flash("لا يمكن اعتماد حافظة الدورة نهائياً قبل تأكيد حضور أو غياب جميع الموظفين في جميع أيام الدورة.")
-            return redirect(url_for("attendance_final"))
-
-        q(
-            """
-            UPDATE course_attendance
-            SET system_finalized_at=COALESCE(system_finalized_at, ?)
-            WHERE course_id=? AND manager_status IS NOT NULL
-            """,
-            (datetime.now().strftime("%Y-%m-%d %H:%M"), course_id),
-            commit=True
-        )
-
-        flash(f"تم اعتماد حافظة حضور دورة «{course['title']}» نهائياً لدى مدير النظام.")
-        return redirect(url_for("attendance_final"))
-
-    courses = q("SELECT * FROM courses ORDER BY id DESC")
-
-    html = '''
-    <div class="card">
-        <h2>📁 حافظة حضور الدورة النهائية</h2>
-        <p>هذه الحافظة النهائية لدى مدير النظام وتوضح الحضور والغياب الفعلي لكل موظف في كل يوم من أيام الدورة بعد تأكيد مدير التطبيق.</p>
-    </div>
-    '''
-
-    if not courses:
-        html += '<div class="empty">لا توجد دورات حتى الآن.</div>'
-    else:
-        for course in courses:
-            employees = q(
-                """
-                SELECT e.id, e.name, e.department, e.job
-                FROM employees e
-                JOIN course_registrations cr ON cr.employee_id=e.id
-                WHERE cr.course_id=? AND cr.status='approved'
-                ORDER BY e.name
-                """,
-                (course["id"],)
-            )
-
-            days = _course_day_list(course)
-            expected_count = len(employees) * len(days)
-            confirmed_count = q(
-                "SELECT COUNT(*) AS total FROM course_attendance ca JOIN course_registrations cr ON cr.employee_id=ca.employee_id AND cr.course_id=ca.course_id AND cr.status='approved' WHERE ca.course_id=? AND ca.manager_status IS NOT NULL",
-                (course["id"],),
-                one=True
-            )
-            confirmed = int(confirmed_count["total"] or 0)
-            finalized_count = q(
-                "SELECT COUNT(*) AS total FROM course_attendance ca JOIN course_registrations cr ON cr.employee_id=ca.employee_id AND cr.course_id=ca.course_id AND cr.status='approved' WHERE ca.course_id=? AND ca.system_finalized_at IS NOT NULL",
-                (course["id"],),
-                one=True
-            )
-            finalized = int(finalized_count["total"] or 0)
-
-            present_count = q(
-                "SELECT COUNT(*) AS total FROM course_attendance WHERE course_id=? AND manager_status='نعم'",
-                (course["id"],),
-                one=True
-            )
-            absent_count = q(
-                "SELECT COUNT(*) AS total FROM course_attendance WHERE course_id=? AND manager_status='لا'",
-                (course["id"],),
-                one=True
-            )
-
-            html += f'''\n            <div class="card">\n                <h3>📚 {course["title"]}</h3>\n                <p><strong>تاريخ البداية:</strong> {course["start_date"] or "غير محدد"}<br>\n                <strong>تاريخ النهاية:</strong> {course["end_date"] or "غير محدد"}</p>\n                <p><strong>إجمالي السجلات المطلوبة:</strong> {expected_count}\n                &nbsp; | &nbsp; <strong>حاضر فعلي:</strong> {present_count["total"] or 0}\n                &nbsp; | &nbsp; <strong>غائب فعلي:</strong> {absent_count["total"] or 0}\n                &nbsp; | &nbsp; <strong>المؤكد:</strong> {confirmed} / {expected_count}</p>\n            '''
-
-            if employees:
-                html += '''\n                <table>\n                    <tr>\n                        <th>اسم الموظف</th>\n                        <th>الإدارة</th>\n                        <th>اسم الدورة</th><th>تاريخ الحضور</th>\n                        <th>تسجيل الموظف</th>\n                        <th>تأكيد مدير التطبيق</th>\n                        <th>الحالة الفعلية</th>\n                        <th>حالة الاعتماد النهائي</th><th>إجمالي الحضور والغياب</th>\n                    </tr>\n                '''
-
-                for day in days:
-                    for employee in employees:
-                        record = q(
-                            """
-                            SELECT * FROM course_attendance
-                            WHERE employee_id=? AND course_id=? AND attendance_date=?
-                            """,
-                            (employee["id"], course["id"], day),
-                            one=True
-                        )
-
-                        employee_status = record["employee_status"] if record else "لم يسجل"
-                        manager_status = record["manager_status"] if record else None
-                        manager_text = manager_status or "بانتظار التأكيد"
-                        actual = "حاضر" if manager_status == "نعم" else ("غائب" if manager_status == "لا" else "غير محدد")
-                        final = "معتمد نهائياً" if record and record["system_finalized_at"] else "غير معتمد"
-
-                        html += f'''\n                        <tr>\n                            <td>{employee["name"]}</td>\n                            <td>{employee["department"] or ""}</td>\n                            <td>{day}</td>\n                            <td>{employee_status}</td>\n                            <td>{manager_text}</td>\n                            <td>{actual}</td>\n                            <td>{final}</td>\n                        </tr>\n                        '''
-
-                html += '</table>'
-            else:
-                html += '<div class="empty">لا توجد أسماء موظفين تمت الموافقة على تسجيلهم في هذه الدورة.</div>'
-
-            if expected_count > 0 and confirmed == expected_count and finalized < expected_count:
-                html += f'''\n                <form method="post">\n                    <input type="hidden" name="course_id" value="{course["id"]}">\n                    <button type="submit" style="background:#123b5d;">اعتماد الحافظة نهائياً لدى مدير النظام</button>\n                </form>\n                '''
-            elif expected_count > 0 and finalized == expected_count:
-                html += '<div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;">✅ حافظة هذه الدورة معتمدة نهائياً لدى مدير النظام.</div>'
-            elif expected_count > 0:
-                html += '<div class="alert">⏳ الحافظة غير مكتملة بعد. يجب على مدير التطبيق تأكيد حضور أو غياب جميع الموظفين في جميع أيام الدورة.</div>'
-
-            html += '</div>'
-
-    return page("الحافظة النهائية للحضور", html)
-
-
-# ============================================================
-# تقييم الموظفين
-# ============================================================
-# ============================================================
-# ============================================================
-
-@app.route(
-    "/evaluations",
-    methods=["GET", "POST"]
-)
-@admin_required
-def evaluations():
-
-    if request.method == "POST":
-
-        employee_id = request.form.get("employee_id", "").strip()
-        course_id = request.form.get("course_id", "").strip()
-        attendance_status = request.form.get("attendance_status", "").strip()
-        strengths = request.form.get("strengths", "").strip()
-        notes = request.form.get("notes", "").strip()
-
-        score_fields = [
-            "participation",
-            "comprehension",
-            "application",
-            "benefit",
-            "discipline",
-        ]
-
-        scores = {}
-
-        if not employee_id or not course_id:
-            flash("يرجى اختيار الموظف واسم الدورة.")
-            return redirect(url_for("evaluations"))
-
-        try:
-            for field in score_fields:
-                value = int(request.form.get(field, "0").strip())
-                if value < 1 or value > 5:
-                    raise ValueError
-                scores[field] = value
-        except ValueError:
-            flash("يرجى اختيار تقييم صحيح من 1 إلى 5 لجميع عناصر التقييم.")
-            return redirect(url_for("evaluations"))
-
-        # التقييم النهائي من 100 محسوب تلقائياً من متوسط عناصر التقييم الخمسة.
-        final_score = round(
-            sum(scores.values()) / len(scores) * 20
-        )
-
-        if final_score >= 90:
-            grade = "ممتاز"
-        elif final_score >= 80:
-            grade = "جيد جداً"
-        elif final_score >= 70:
-            grade = "جيد"
-        elif final_score >= 60:
-            grade = "مقبول"
-        else:
-            grade = "ضعيف"
-
-        q(
-            """
-            INSERT INTO evaluations(
-                employee_id,
-                course_id,
-                rating,
-                attendance_status,
-                participation,
-                comprehension,
-                application,
-                benefit,
-                discipline,
-                final_score,
-                grade,
-                strengths,
-                notes,
-                created_at
-            )
-            VALUES(
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-            )
-            """,
-            (
-                employee_id,
-                course_id,
-                round(final_score / 20),
-                attendance_status,
-                scores["participation"],
-                scores["comprehension"],
-                scores["application"],
-                scores["benefit"],
-                scores["discipline"],
-                final_score,
-                grade,
-                strengths,
-                notes,
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-            ),
-            commit=True
-        )
-
-        flash("تم حفظ تقييم الموظف بنجاح.")
-        return redirect(url_for("evaluations"))
-
-    employees_rows = q(
-        """
-        SELECT id, name, department, job
-        FROM employees
-        WHERE username<>?
-        ORDER BY name
-        """,
-        (ADMIN_EMAIL,)
-    )
-
-    courses_rows = q(
-        """
-        SELECT id, title
-        FROM courses
-        ORDER BY id DESC
-        """
-    )
-
-    evaluation_rows = q(
-        """
-        SELECT
-            v.id,
-            v.attendance_status,
-            v.participation,
-            v.comprehension,
-            v.application,
-            v.benefit,
-            v.discipline,
-            v.final_score,
-            v.grade,
-            v.rating,
-            v.strengths,
-            v.notes,
-            v.created_at,
-            e.name AS employee_name,
-            e.department,
-            e.job,
-            c.title AS course_title
-        FROM evaluations v
-        JOIN employees e ON e.id=v.employee_id
-        JOIN courses c ON c.id=v.course_id
-        ORDER BY v.id DESC
-        """
-    )
-
-    employee_options = '<option value="">اختر الموظف</option>'
-    for row in employees_rows:
-        employee_options += f'<option value="{row["id"]}" data-department="{row["department"] or ""}" data-job="{row["job"] or ""}">{row["name"]}</option>'
-
-    course_options = '<option value="">اختر اسم الدورة</option>'
-    for row in courses_rows:
-        course_options += f'<option value="{row["id"]}">{row["title"]}</option>'
-
-    form = f"""
-    <div class="card">
-        <h2>⭐ تقييم الموظفين بعد إتمام الدورات</h2>
-        <p>تقييم كل موظف بعد إتمام الدورة التدريبية ومتابعة مستوى الأداء والاستفادة والتطبيق.</p>
-    </div>
-
-    <div class="form">
-        <form method="post">
-
-            <label>اسم الموظف</label>
-            <select name="employee_id" required>
-                {employee_options}
-            </select>
-
-            <label>المسمى الوظيفي / الإدارة</label>
-            <div id="employee_info" class="card" style="margin:0 0 12px;">اختر الموظف لعرض المسمى الوظيفي والإدارة.</div>
-
-            <label>اسم الدورة</label>
-            <select name="course_id" required>
-                {course_options}
-            </select>
-
-            <label>الحضور</label>
-            <select name="attendance_status">
-                <option value="">اختر حالة الحضور</option>
-                <option value="حاضر">حاضر</option>
-                <option value="حاضر جزئياً">حاضر جزئياً</option>
-                <option value="غائب">غائب</option>
-            </select>
-
-            <h3>عناصر التقييم</h3>
-
-            <label>المشاركة والتفاعل</label>
-            <select name="participation" required>
-                <option value="">اختر التقييم</option>
-                <option value="1">1 - ضعيف</option>
-                <option value="2">2 - مقبول</option>
-                <option value="3">3 - جيد</option>
-                <option value="4">4 - جيد جداً</option>
-                <option value="5">5 - ممتاز</option>
-            </select>
-
-            <label>استيعاب محتوى الدورة</label>
-            <select name="comprehension" required>
-                <option value="">اختر التقييم</option>
-                <option value="1">1 - ضعيف</option>
-                <option value="2">2 - مقبول</option>
-                <option value="3">3 - جيد</option>
-                <option value="4">4 - جيد جداً</option>
-                <option value="5">5 - ممتاز</option>
-            </select>
-
-            <label>القدرة على تطبيق ما تم تعلمه</label>
-            <select name="application" required>
-                <option value="">اختر التقييم</option>
-                <option value="1">1 - ضعيف</option>
-                <option value="2">2 - مقبول</option>
-                <option value="3">3 - جيد</option>
-                <option value="4">4 - جيد جداً</option>
-                <option value="5">5 - ممتاز</option>
-            </select>
-
-            <label>مدى الاستفادة من الدورة</label>
-            <select name="benefit" required>
-                <option value="">اختر التقييم</option>
-                <option value="1">1 - ضعيف</option>
-                <option value="2">2 - مقبول</option>
-                <option value="3">3 - جيد</option>
-                <option value="4">4 - جيد جداً</option>
-                <option value="5">5 - ممتاز</option>
-            </select>
-
-            <label>الالتزام والانضباط</label>
-            <select name="discipline" required>
-                <option value="">اختر التقييم</option>
-                <option value="1">1 - ضعيف</option>
-                <option value="2">2 - مقبول</option>
-                <option value="3">3 - جيد</option>
-                <option value="4">4 - جيد جداً</option>
-                <option value="5">5 - ممتاز</option>
-            </select>
-
-            <label>نقاط القوة / مستوى الاستفادة</label>
-            <textarea name="strengths" rows="4" placeholder="اكتب نقاط القوة ومستوى استفادة الموظف من الدورة"></textarea>
-
-            <label>ملاحظات وتوصيات</label>
-            <textarea name="notes" rows="4" placeholder="اكتب الملاحظات والتوصيات"></textarea>
-
-            <div class="card">
-                <strong>التقييم النهائي من 100 والتقدير يتم حسابهما تلقائياً بعد الحفظ.</strong>
-            </div>
-
-            <button type="submit">💾 حفظ تقييم الموظف</button>
-        </form>
-
-        <p class="card" style="margin-top:12px;">سيتم حفظ الإدارة والمسمى الوظيفي مع التقييم وعرضهما في سجل التقييمات.</p>
-    </div>
-
-    <h2>📋 التقييمات المسجلة</h2>
-    """
-
-    table = """
-    <div style="overflow-x:auto;">
-    <table>
-        <tr>
-            <th>م</th>
-            <th>اسم الموظف</th>
-            <th>الإدارة</th>
-            <th>المسمى الوظيفي</th>
-            <th>اسم الدورة</th>
-            <th>الحضور</th>
-            <th>المشاركة</th>
-            <th>الاستيعاب</th>
-            <th>التطبيق</th>
-            <th>الاستفادة</th>
-            <th>الانضباط</th>
-            <th>النتيجة /100</th>
-            <th>التقدير</th>
-            <th>نقاط القوة / الاستفادة</th>
-            <th>الملاحظات والتوصيات</th>
-            <th>التاريخ</th>
-            <th>إجراء</th>
-        </tr>
-    """
-
-    if evaluation_rows:
-        for index, row in enumerate(evaluation_rows, start=1):
-            table += f"""
-            <tr>
-                <td>{index}</td>
-                <td>{row["employee_name"]}</td>
-                <td>{row["department"] or ""}</td>
-                <td>{row["job"] or ""}</td>
-                <td>{row["course_title"]}</td>
-                <td>{row["attendance_status"] or ""}</td>
-                <td>{row["participation"] or ""}/5</td>
-                <td>{row["comprehension"] or ""}/5</td>
-                <td>{row["application"] or ""}/5</td>
-                <td>{row["benefit"] or ""}/5</td>
-                <td>{row["discipline"] or ""}/5</td>
-                <td>{row["final_score"] if row["final_score"] is not None else ""}</td>
-                <td>{row["grade"] or ""}</td>
-                <td>{row["strengths"] or ""}</td>
-                <td>{row["notes"] or ""}</td>
-                <td>{row["created_at"]}</td>
-                <td><a href="/evaluations/edit/{row["id"]}">تعديل</a></td>
-            </tr>
-            """
-    else:
-        table += '<tr><td colspan="17">لا توجد تقييمات مسجلة حتى الآن.</td></tr>'
-
-    table += "</table></div>"
-
-    summary_rows = q(
-        """
-        SELECT
-            c.title AS course_title,
-            COUNT(v.id) AS evaluation_count,
-            ROUND(AVG(v.final_score)::numeric, 1) AS average_score,
-            MAX(v.final_score) AS highest_score,
-            MIN(v.final_score) AS lowest_score
-        FROM evaluations v
-        JOIN courses c ON c.id=v.course_id
-        GROUP BY c.id, c.title
-        ORDER BY c.id DESC
-        """
-    )
-
-    summary = """
-    <h2>📊 ملخص تقييم الدورات</h2>
-    <div style="overflow-x:auto;">
-    <table>
-        <tr>
-            <th>اسم الدورة</th>
-            <th>عدد التقييمات</th>
-            <th>متوسط التقييم</th>
-            <th>أعلى تقييم</th>
-            <th>أقل تقييم</th>
-        </tr>
-    """
-    if summary_rows:
-        for row in summary_rows:
-            summary += f"""
-            <tr>
-                <td>{row["course_title"]}</td>
-                <td>{row["evaluation_count"]}</td>
-                <td>{row["average_score"]}/100</td>
-                <td>{row["highest_score"]}/100</td>
-                <td>{row["lowest_score"]}/100</td>
-            </tr>
-            """
-    else:
-        summary += '<tr><td colspan="5">لا توجد بيانات تقييم حتى الآن.</td></tr>'
-    summary += "</table></div>"
-
-    return page("تقييم الموظفين", form + table + summary)
-
-
-@app.route("/evaluations/edit/<int:evaluation_id>", methods=["GET", "POST"])
-@admin_required
-def edit_evaluation(evaluation_id):
-
-    existing = q(
-        """
-        SELECT * FROM evaluations WHERE id=?
-        """,
-        (evaluation_id,),
-        one=True
-    )
-
-    if not existing:
-        flash("التقييم المطلوب غير موجود.")
-        return redirect(url_for("evaluations"))
-
-    employees_rows = q(
-        """SELECT id, name, department, job FROM employees WHERE username<>? ORDER BY name""",
-        (ADMIN_EMAIL,)
-    )
-    courses_rows = q("""SELECT id, title FROM courses ORDER BY id DESC""")
-
-    if request.method == "POST":
-        attendance_status = request.form.get("attendance_status", "").strip()
-        strengths = request.form.get("strengths", "").strip()
-        notes = request.form.get("notes", "").strip()
-        values = {}
-        try:
-            for field in ["participation", "comprehension", "application", "benefit", "discipline"]:
-                value = int(request.form.get(field, "0").strip())
-                if value < 1 or value > 5:
-                    raise ValueError
-                values[field] = value
-        except ValueError:
-            flash("يرجى اختيار تقييم صحيح من 1 إلى 5 لجميع عناصر التقييم.")
-            return redirect(url_for("edit_evaluation", evaluation_id=evaluation_id))
-
-        final_score = round(sum(values.values()) / 5 * 20)
-        if final_score >= 90:
-            grade = "ممتاز"
-        elif final_score >= 80:
-            grade = "جيد جداً"
-        elif final_score >= 70:
-            grade = "جيد"
-        elif final_score >= 60:
-            grade = "مقبول"
-        else:
-            grade = "ضعيف"
-
-        q(
-            """
-            UPDATE evaluations SET
-                attendance_status=?, participation=?, comprehension=?, application=?,
-                benefit=?, discipline=?, final_score=?, grade=?, rating=?, strengths=?, notes=?
-            WHERE id=?
-            """,
-            (attendance_status, values["participation"], values["comprehension"], values["application"],
-             values["benefit"], values["discipline"], final_score, grade, round(final_score/20), strengths, notes, evaluation_id),
-            commit=True
-        )
-        flash("تم تعديل تقييم الموظف بنجاح.")
-        return redirect(url_for("evaluations"))
-
-    employee_options = ""
-    for row in employees_rows:
-        selected = " selected" if row["id"] == existing["employee_id"] else ""
-        employee_options += f'<option value="{row["id"]}"{selected}>{row["name"]}</option>'
-
-    course_options = ""
-    for row in courses_rows:
-        selected = " selected" if row["id"] == existing["course_id"] else ""
-        course_options += f'<option value="{row["id"]}"{selected}>{row["title"]}</option>'
-
-    def opts(current):
-        labels = {1:"ضعيف",2:"مقبول",3:"جيد",4:"جيد جداً",5:"ممتاز"}
-        html = '<option value="">اختر التقييم</option>'
-        for n, label in labels.items():
-            selected = " selected" if current == n else ""
-            html += f'<option value="{n}"{selected}>{n} - {label}</option>'
-        return html
-
-    body=f"""
-    <div class="card"><h2>✏️ تعديل تقييم الموظف</h2><p>تعديل التقييم المحفوظ مع الاحتفاظ بباقي بيانات النظام.</p></div>
-    <div class="form"><form method="post">
-        <label>اسم الموظف</label><select disabled>{employee_options}</select>
-        <label>اسم الدورة</label><select disabled>{course_options}</select>
-        <label>الحضور</label><select name="attendance_status">
-            <option value="">اختر حالة الحضور</option>
-            <option value="حاضر" {"selected" if existing["attendance_status"]=="حاضر" else ""}>حاضر</option>
-            <option value="حاضر جزئياً" {"selected" if existing["attendance_status"]=="حاضر جزئياً" else ""}>حاضر جزئياً</option>
-            <option value="غائب" {"selected" if existing["attendance_status"]=="غائب" else ""}>غائب</option>
-        </select>
-        <label>المشاركة والتفاعل</label><select name="participation" required>{opts(existing["participation"])}</select>
-        <label>استيعاب محتوى الدورة</label><select name="comprehension" required>{opts(existing["comprehension"])}</select>
-        <label>القدرة على تطبيق ما تم تعلمه</label><select name="application" required>{opts(existing["application"])}</select>
-        <label>مدى الاستفادة من الدورة</label><select name="benefit" required>{opts(existing["benefit"])}</select>
-        <label>الالتزام والانضباط</label><select name="discipline" required>{opts(existing["discipline"])}</select>
-        <label>نقاط القوة / مستوى الاستفادة</label><textarea name="strengths" rows="4">{existing["strengths"] or ""}</textarea>
-        <label>ملاحظات وتوصيات</label><textarea name="notes" rows="4">{existing["notes"] or ""}</textarea>
-        <button type="submit">💾 حفظ التعديل</button>
-        <a href="/evaluations" style="display:block;text-align:center;margin-top:12px;">العودة إلى التقييمات</a>
-    </form></div>
-    """
-    return page("تعديل تقييم الموظف", body)
 
 
 # ============================================================
@@ -5140,10 +3723,6 @@ def messages():
 
         else:
 
-            created_at = datetime.now().strftime(
-                "%Y-%m-%d %H:%M"
-            )
-
             q(
                 """
                 INSERT INTO messages(
@@ -5160,34 +3739,21 @@ def messages():
                 (
                     title,
                     body,
-                    created_at
+                    datetime.now().strftime(
+                        "%Y-%m-%d %H:%M"
+                    )
                 ),
                 commit=True
             )
 
-            q(
-                """
-                INSERT INTO notifications(
-                    title,
-                    body,
-                    created_at
-                )
-                VALUES(
-                    ?,
-                    ?,
-                    ?
-                )
-                """,
-                (
-                    "📢 تعميم جديد",
-                    body,
-                    created_at
-                ),
-                commit=True
+            send_push_to_all(
+                "📢 " + title,
+                body,
+                "/employee"
             )
 
             flash(
-                "تم نشر التعميم وإرسال إشعار للموظفين"
+                "تم نشر التعميم"
             )
 
     rows = q(
@@ -5261,194 +3827,6 @@ def messages():
         "التعاميم والتواصل",
         form + items
     )
-
-
-# ============================================================
-# مراسلة مدير النظام
-# ============================================================
-
-@app.route("/employee/messages", methods=["GET", "POST"])
-@emp_required
-def employee_messages():
-
-    employee_id = session.get("employee_id")
-
-    employee = q(
-        "SELECT * FROM employees WHERE id=?",
-        (employee_id,),
-        one=True
-    )
-
-    if not employee:
-        session.clear()
-        return redirect(url_for("employee_login"))
-
-    if request.method == "POST":
-
-        subject = request.form.get("subject", "").strip()
-        body = request.form.get("body", "").strip()
-
-        if not subject or not body:
-            flash("يرجى إدخال موضوع الرسالة ونصها")
-        else:
-            created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-            q(
-                """
-                INSERT INTO employee_messages(
-                    employee_id,
-                    subject,
-                    body,
-                    status,
-                    created_at
-                )
-                VALUES(?, ?, ?, 'جديدة', ?)
-                """,
-                (employee_id, subject, body, created_at),
-                commit=True
-            )
-
-            flash("تم إرسال رسالتك إلى مدير النظام بنجاح")
-            return redirect(url_for("employee_messages"))
-
-    rows = q(
-        """
-        SELECT *
-        FROM employee_messages
-        WHERE employee_id=?
-        ORDER BY id DESC
-        """,
-        (employee_id,)
-    )
-
-    form = """
-    <div class="form">
-        <h3>✉️ مراسلة مدير النظام</h3>
-        <p>اكتب رسالتك وسيتم إرسالها مباشرة إلى مدير النظام.</p>
-        <form method="post">
-            <label>موضوع الرسالة</label>
-            <input name="subject" placeholder="موضوع الرسالة" required>
-
-            <label>نص الرسالة</label>
-            <textarea name="body" rows="7" placeholder="اكتب رسالتك هنا..." required></textarea>
-
-            <button type="submit">📨 إرسال الرسالة</button>
-        </form>
-    </div>
-    """
-
-    items = "<h3>📬 رسائلي السابقة</h3>"
-
-    if rows:
-        for row in rows:
-            reply_html = ""
-            if row["reply"]:
-                reply_html = f"""
-                <div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;margin-top:12px;">
-                    <strong>رد مدير النظام:</strong>
-                    <p>{row["reply"]}</p>
-                    <small>{row["replied_at"] or ""}</small>
-                </div>
-                """
-
-            items += f"""
-            <div class="card">
-                <h3>{row["subject"]}</h3>
-                <p>{row["body"]}</p>
-                <p><strong>الحالة:</strong> {row["status"]}</p>
-                <small>{row["created_at"]}</small>
-                {reply_html}
-            </div>
-            """
-    else:
-        items += """
-        <div class="empty">لا توجد رسائل مرسلة منك حتى الآن.</div>
-        """
-
-    return page("مراسلة مدير النظام", form + items)
-
-
-@app.route("/employee-messages", methods=["GET", "POST"])
-@admin_required
-def employee_messages_admin():
-
-    if request.method == "POST":
-
-        message_id = request.form.get("message_id", "")
-        reply = request.form.get("reply", "").strip()
-
-        if not message_id.isdigit() or not reply:
-            flash("يرجى إدخال الرد بشكل صحيح")
-        else:
-            replied_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-            q(
-                """
-                UPDATE employee_messages
-                SET reply=?, status='تم الرد', replied_at=?
-                WHERE id=?
-                """,
-                (reply, replied_at, int(message_id)),
-                commit=True
-            )
-            flash("تم إرسال الرد إلى الموظف")
-
-    rows = q(
-        """
-        SELECT
-            em.*,
-            e.name AS employee_name,
-            e.department,
-            e.job
-        FROM employee_messages em
-        JOIN employees e ON e.id=em.employee_id
-        ORDER BY em.id DESC
-        """
-    )
-
-    if not rows:
-        body = """
-        <div class="empty">لا توجد رسائل من الموظفين حالياً.</div>
-        """
-        return page("رسائل الموظفين", body)
-
-    body = ""
-    for row in rows:
-        reply_form = """
-        <form method="post" style="margin-top:15px;">
-            <input type="hidden" name="message_id" value="{id}">
-            <textarea name="reply" rows="4" placeholder="اكتب ردك للموظف..." required></textarea>
-            <button type="submit" style="background:#2f6f3e;">📨 إرسال الرد</button>
-        </form>
-        """.format(id=row["id"])
-
-        if row["reply"]:
-            reply_section = f"""
-            <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;margin-top:12px;">
-                <strong>الرد المرسل:</strong>
-                <p>{row["reply"]}</p>
-                <small>{row["replied_at"] or ""}</small>
-            </div>
-            """
-        else:
-            reply_section = reply_form
-
-        body += f"""
-        <div class="card">
-            <h3>✉️ {row["subject"]}</h3>
-            <p><strong>الموظف:</strong> {row["employee_name"]}</p>
-            <p><strong>الإدارة:</strong> {row["department"] or ""}</p>
-            <p><strong>المسمى الوظيفي:</strong> {row["job"] or ""}</p>
-            <p><strong>الرسالة:</strong></p>
-            <div class="alert" style="background:#f4f7fa;border-right:6px solid #7a4b00;">
-                {row["body"]}
-            </div>
-            <p><strong>الحالة:</strong> {row["status"]}</p>
-            <small>{row["created_at"]}</small>
-            {reply_section}
-        </div>
-        """
-
-    return page("رسائل الموظفين", body)
 
 
 # ============================================================
@@ -6164,626 +4542,6 @@ def admin_training_needs():
     )
 
 
-
-# ============================================================
-# تقييمات الموظفين: أدوات مساعدة
-# ============================================================
-
-def _parse_course_date(value):
-
-    if not value:
-        return None
-
-    try:
-        return datetime.strptime(str(value), "%Y-%m-%d").date()
-    except Exception:
-        return None
-
-
-def _rating_options(selected=""):
-
-    options = ""
-
-    for value in ["ممتاز", "جيد جداً", "جيد", "مقبول", "ضعيف"]:
-        selected_html = " selected" if value == selected else ""
-        options += f'<option value="{value}"{selected_html}>{value}</option>'
-
-    return options
-
-
-def _score_rating(score):
-
-    if score is None:
-        return ""
-
-    try:
-        score = int(score)
-    except Exception:
-        return ""
-
-    if score >= 90:
-        return "ممتاز"
-    if score >= 80:
-        return "جيد جداً"
-    if score >= 70:
-        return "جيد"
-    if score >= 60:
-        return "مقبول"
-    return "ضعيف"
-
-
-# ============================================================
-# تقييمات الموظف في بوابته
-# ============================================================
-
-@app.route("/employee/evaluations", methods=["GET", "POST"])
-@emp_required
-def employee_evaluations():
-
-    employee_id = session.get("employee_id")
-
-    employee = q(
-        "SELECT * FROM employees WHERE id=?",
-        (employee_id,),
-        one=True
-    )
-
-    if not employee:
-        session.clear()
-        return redirect(url_for("employee_login"))
-
-    # إنشاء سجل التقييم تلقائياً لكل دورة تمت الموافقة على تسجيل الموظف فيها.
-    approved_courses = q(
-        """
-        SELECT c.*
-        FROM courses c
-        JOIN course_registrations cr ON cr.course_id=c.id
-        WHERE cr.employee_id=?
-        AND cr.status='approved'
-        ORDER BY c.id DESC
-        """,
-        (employee_id,)
-    )
-
-    for course in approved_courses:
-        q(
-            """
-            INSERT INTO training_evaluations(employee_id, course_id)
-            VALUES(?, ?)
-            ON CONFLICT(employee_id, course_id) DO NOTHING
-            """,
-            (employee_id, course["id"]),
-            commit=True
-        )
-
-    # التقييم القبلي
-    if request.method == "POST" and request.form.get("action") == "pre":
-
-        course_id = request.form.get("course_id", "").strip()
-        course = q("SELECT * FROM courses WHERE id=?", (course_id,), one=True)
-
-        if not course:
-            flash("الدورة المطلوبة غير موجودة.")
-            return redirect(url_for("employee_evaluations"))
-
-        registration = q(
-            """
-            SELECT id FROM course_registrations
-            WHERE employee_id=? AND course_id=? AND status='approved'
-            """,
-            (employee_id, course_id),
-            one=True
-        )
-
-        if not registration:
-            flash("لا يمكنك تقييم دورة لم تتم الموافقة على تسجيلك فيها.")
-            return redirect(url_for("employee_evaluations"))
-
-        start_date = _parse_course_date(course["start_date"])
-        if start_date and date.today() > start_date:
-            flash("التقييم القبلي مخصص لما قبل بدء الدورة.")
-            return redirect(url_for("employee_evaluations"))
-
-        q(
-            """
-            UPDATE training_evaluations SET
-                pre_completed_at=?,
-                pre_current_knowledge=?,
-                pre_experience=?,
-                pre_confidence=?,
-                pre_expectations=?,
-                pre_goals=?,
-                pre_needs=?
-            WHERE employee_id=? AND course_id=?
-            """,
-            (
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-                request.form.get("pre_current_knowledge", "").strip(),
-                request.form.get("pre_experience", "").strip(),
-                request.form.get("pre_confidence", "").strip(),
-                request.form.get("pre_expectations", "").strip(),
-                request.form.get("pre_goals", "").strip(),
-                request.form.get("pre_needs", "").strip(),
-                employee_id,
-                course_id
-            ),
-            commit=True
-        )
-
-        flash(f"تم إرسال التقييم القبلي لدورة «{course['title']}» بنجاح.")
-        return redirect(url_for("employee_evaluations"))
-
-    # التقييم البعدي للموظف، ويشمل أيضاً تقييمه الذاتي لعناصر التقييم التي سيستخدمها المدير لاحقاً.
-    if request.method == "POST" and request.form.get("action") == "post":
-
-        course_id = request.form.get("course_id", "").strip()
-        course = q("SELECT * FROM courses WHERE id=?", (course_id,), one=True)
-
-        if not course:
-            flash("الدورة المطلوبة غير موجودة.")
-            return redirect(url_for("employee_evaluations"))
-
-        registration = q(
-            """
-            SELECT id FROM course_registrations
-            WHERE employee_id=? AND course_id=? AND status='approved'
-            """,
-            (employee_id, course_id),
-            one=True
-        )
-
-        if not registration:
-            flash("لا يمكنك تقييم دورة لم تتم الموافقة على تسجيلك فيها.")
-            return redirect(url_for("employee_evaluations"))
-
-        end_date = _parse_course_date(course["end_date"])
-        if end_date and date.today() < end_date:
-            flash("لا يمكن إرسال التقييم البعدي قبل انتهاء الدورة.")
-            return redirect(url_for("employee_evaluations"))
-
-        evaluation = q(
-            """
-            SELECT pre_completed_at FROM training_evaluations
-            WHERE employee_id=? AND course_id=?
-            """,
-            (employee_id, course_id),
-            one=True
-        )
-
-        if not evaluation or not evaluation["pre_completed_at"]:
-            flash("يرجى إكمال التقييم القبلي أولاً قبل إرسال التقييم البعدي.")
-            return redirect(url_for("employee_evaluations"))
-
-        q(
-            """
-            UPDATE training_evaluations SET
-                post_completed_at=?,
-                post_learning=?,
-                post_application=?,
-                post_benefit=?,
-                post_confidence=?,
-                post_change=?,
-                post_strengths=?,
-                post_challenges=?,
-                post_recommendations=?,
-                post_self_participation=?,
-                post_self_comprehension=?,
-                post_self_application=?,
-                post_self_discipline=?,
-                post_self_overall=?
-            WHERE employee_id=? AND course_id=?
-            """,
-            (
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-                request.form.get("post_learning", "").strip(),
-                request.form.get("post_application", "").strip(),
-                request.form.get("post_benefit", "").strip(),
-                request.form.get("post_confidence", "").strip(),
-                request.form.get("post_change", "").strip(),
-                request.form.get("post_strengths", "").strip(),
-                request.form.get("post_challenges", "").strip(),
-                request.form.get("post_recommendations", "").strip(),
-                request.form.get("post_self_participation", "").strip(),
-                request.form.get("post_self_comprehension", "").strip(),
-                request.form.get("post_self_application", "").strip(),
-                request.form.get("post_self_discipline", "").strip(),
-                request.form.get("post_self_overall", "").strip(),
-                employee_id,
-                course_id
-            ),
-            commit=True
-        )
-
-        flash(f"تم إرسال التقييم البعدي لدورة «{course['title']}» إلى الإدارة للمراجعة والتقييم النهائي.")
-        return redirect(url_for("employee_evaluations"))
-
-    rows = q(
-        """
-        SELECT
-            te.*,
-            c.title,
-            c.start_date,
-            c.end_date
-        FROM training_evaluations te
-        JOIN courses c ON c.id=te.course_id
-        WHERE te.employee_id=?
-        ORDER BY c.id DESC
-        """,
-        (employee_id,)
-    )
-
-    html = """
-    <div class="card">
-        <h2>تقييماتي قبل وبعد الدورات</h2>
-        <p>
-            التقييم القبلي يعبأ قبل دخول الدورة، والتقييم البعدي يعبأ بعد انتهاء الدورة.
-            بعد إرسال التقييم البعدي يصل إلى الإدارة لاستكمال التقييم النهائي للموظف.
-        </p>
-    </div>
-    """
-
-    if not rows:
-        html += '<div class="empty">لا توجد دورات تمت الموافقة على تسجيلك فيها حالياً.</div>'
-
-    for row in rows:
-        start_date = _parse_course_date(row["start_date"])
-        end_date = _parse_course_date(row["end_date"])
-        pre_done = bool(row["pre_completed_at"])
-        post_done = bool(row["post_completed_at"])
-        manager_done = bool(row["manager_completed_at"])
-
-        html += f"""
-        <div class="card">
-            <h3>📚 {row['title']}</h3>
-            <p><strong>تاريخ البداية:</strong> {row['start_date'] or 'غير محدد'}<br>
-            <strong>تاريخ النهاية:</strong> {row['end_date'] or 'غير محدد'}</p>
-
-            <div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;">
-                <strong>حالة التقييم:</strong><br>
-                {'✅ تم إرسال التقييم القبلي.' if pre_done else '⏳ التقييم القبلي لم يُرسل بعد.'}<br>
-                {'✅ تم إرسال التقييم البعدي.' if post_done else '⏳ التقييم البعدي لم يُرسل بعد.'}<br>
-                {'✅ تم استكمال التقييم النهائي من المدير.' if manager_done else '⏳ التقييم النهائي لدى الإدارة.'}
-            </div>
-        """
-
-        if not pre_done and (not start_date or date.today() <= start_date):
-            html += f"""
-            <h3>📝 أولاً: التقييم القبلي</h3>
-            <form method="post" class="form">
-                <input type="hidden" name="action" value="pre">
-                <input type="hidden" name="course_id" value="{row['course_id']}">
-
-                <label>مستوى المعرفة الحالي بالموضوع</label>
-                <select name="pre_current_knowledge" required>
-                    <option value="">اختر التقييم</option>
-                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
-                </select>
-
-                <label>الخبرة السابقة في موضوع الدورة</label>
-                <textarea name="pre_experience" placeholder="اذكر خبرتك السابقة"></textarea>
-
-                <label>مدى الثقة في تطبيق المهارات قبل الدورة</label>
-                <select name="pre_confidence" required>
-                    <option value="">اختر المستوى</option>
-                    <option>مرتفعة جداً</option><option>مرتفعة</option><option>متوسطة</option><option>منخفضة</option><option>منخفضة جداً</option>
-                </select>
-
-                <label>ما الذي تتوقع الاستفادة منه؟</label>
-                <textarea name="pre_expectations" required></textarea>
-
-                <label>أهدافك من حضور الدورة</label>
-                <textarea name="pre_goals" required></textarea>
-
-                <label>ما المهارات أو الجوانب التي تحتاج إلى تطويرها؟</label>
-                <textarea name="pre_needs"></textarea>
-
-                <button type="submit">إرسال التقييم القبلي</button>
-            </form>
-            """
-        elif not pre_done:
-            html += '<div class="alert">انتهى موعد التقييم القبلي لهذه الدورة، ولم يتم إرساله.</div>'
-
-        if pre_done and not post_done and (not end_date or date.today() >= end_date):
-            html += f"""
-            <h3>📋 ثانياً: التقييم البعدي بعد انتهاء الدورة</h3>
-            <form method="post" class="form">
-                <input type="hidden" name="action" value="post">
-                <input type="hidden" name="course_id" value="{row['course_id']}">
-
-                <label>ماذا تعلمت أو اكتسبت من الدورة؟</label>
-                <textarea name="post_learning" required></textarea>
-
-                <label>مدى قدرتك على تطبيق ما تعلمته</label>
-                <select name="post_application" required>
-                    <option value="">اختر المستوى</option>
-                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
-                </select>
-
-                <label>مدى الاستفادة من الدورة</label>
-                <select name="post_benefit" required>
-                    <option value="">اختر المستوى</option>
-                    <option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>مقبول</option><option>ضعيف</option>
-                </select>
-
-                <label>مستوى الثقة في تطبيق المهارات بعد الدورة</label>
-                <select name="post_confidence" required>
-                    <option value="">اختر المستوى</option>
-                    <option>مرتفعة جداً</option><option>مرتفعة</option><option>متوسطة</option><option>منخفضة</option><option>منخفضة جداً</option>
-                </select>
-
-                <label>ما التغيير الذي طرأ على مستواك مقارنة بما قبل الدورة؟</label>
-                <textarea name="post_change" required></textarea>
-
-                <label>نقاط القوة ومستوى الاستفادة</label>
-                <textarea name="post_strengths" required></textarea>
-
-                <label>التحديات أو الجوانب التي ما زالت تحتاج إلى تطوير</label>
-                <textarea name="post_challenges"></textarea>
-
-                <label>ملاحظات وتوصيات</label>
-                <textarea name="post_recommendations"></textarea>
-
-                <h3>📊 التقييم الذاتي لعناصر التقييم التي سيعتمد عليها المدير</h3>
-                <p>هذه الإجابات تمثل تقييمك الذاتي، وستظهر للمدير مع التقييم البعدي ليقوم بالتقييم النهائي.</p>
-
-                <label>المشاركة والتفاعل</label>
-                <select name="post_self_participation" required>{_rating_options()}</select>
-
-                <label>استيعاب محتوى الدورة</label>
-                <select name="post_self_comprehension" required>{_rating_options()}</select>
-
-                <label>القدرة على تطبيق التدريب</label>
-                <select name="post_self_application" required>{_rating_options()}</select>
-
-                <label>الالتزام والانضباط</label>
-                <select name="post_self_discipline" required>{_rating_options()}</select>
-
-                <label>التقييم الذاتي العام من 100</label>
-                <input type="number" name="post_self_overall" min="0" max="100" required placeholder="من 100">
-
-                <button type="submit">إرسال التقييم البعدي إلى الإدارة</button>
-            </form>
-            """
-        elif pre_done and not post_done:
-            html += '<div class="alert">سيظهر التقييم البعدي بعد انتهاء الدورة.</div>'
-
-        if post_done:
-            html += f"""
-            <div class="card" style="background:#f8fafc;">
-                <h3>📨 تم إرسال التقييم البعدي</h3>
-                <p>تم إرسال التقييم البعدي والتقييم الذاتي إلى الإدارة لاستكمال التقييم النهائي.</p>
-                <p><strong>التقييم الذاتي العام:</strong> {row['post_self_overall'] or 'غير محدد'} / 100</p>
-            </div>
-            """
-
-        if manager_done:
-            html += f"""
-            <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;">
-                <strong>النتيجة النهائية من المدير:</strong> {row['manager_overall'] or '—'} / 100
-                — {row['manager_rating'] or '—'}
-            </div>
-            """
-
-        html += "</div>"
-
-    return page("تقييماتي قبل وبعد الدورات", html)
-
-
-# ============================================================
-# إدارة التقييمات لدى المدير
-# ============================================================
-
-@app.route("/admin/evaluations")
-@admin_required
-def admin_evaluations():
-
-    rows = q(
-        """
-        SELECT
-            te.*,
-            e.name AS employee_name,
-            e.department,
-            e.job,
-            c.title AS course_title,
-            c.start_date,
-            c.end_date
-        FROM training_evaluations te
-        JOIN employees e ON e.id=te.employee_id
-        JOIN courses c ON c.id=te.course_id
-        ORDER BY te.id DESC
-        """
-    )
-
-    pending_post = sum(1 for r in rows if r["post_completed_at"] and not r["manager_completed_at"])
-
-    html = f"""
-    <div class="card">
-        <h2>📊 تقييم الموظفين قبل وبعد الدورات</h2>
-        <p>هنا تصل التقييمات القبلية والبعدية التي عبأها الموظفون، ثم تستكمل التقييم النهائي من المدير.</p>
-        <div class="alert">التقييمات البعدية بانتظار تقييم المدير النهائي: <strong>{pending_post}</strong></div>
-    </div>
-    """
-
-    if not rows:
-        html += '<div class="empty">لا توجد تقييمات حتى الآن.</div>'
-        return page("تقييم الموظفين", html)
-
-    table = """
-    <table>
-        <tr>
-            <th>الموظف</th>
-            <th>الدورة</th>
-            <th>القبلي</th>
-            <th>البعدي</th>
-            <th>التقييم النهائي</th>
-            <th>الإجراء</th>
-        </tr>
-    """
-
-    for row in rows:
-        pre = "✅ مكتمل" if row["pre_completed_at"] else "⏳ لم يُرسل"
-        post = "✅ مكتمل" if row["post_completed_at"] else "⏳ لم يُرسل"
-        final = (f"{row['manager_overall']} / 100 — {row['manager_rating'] or ''}" if row["manager_completed_at"] else "⏳ بانتظار المدير")
-        table += f"""
-        <tr>
-            <td>{row['employee_name']}</td>
-            <td>{row['course_title']}</td>
-            <td>{pre}</td>
-            <td>{post}</td>
-            <td>{final}</td>
-            <td><a class="btn" href="/admin/evaluations/{row['id']}">فتح التقييم</a></td>
-        </tr>
-        """
-
-    table += "</table>"
-    return page("تقييم الموظفين", html + table)
-
-
-@app.route("/admin/evaluations/<int:evaluation_id>", methods=["GET", "POST"])
-@admin_required
-def admin_evaluation_detail(evaluation_id):
-
-    row = q(
-        """
-        SELECT
-            te.*,
-            e.name AS employee_name,
-            e.department,
-            e.job,
-            c.title AS course_title,
-            c.start_date,
-            c.end_date
-        FROM training_evaluations te
-        JOIN employees e ON e.id=te.employee_id
-        JOIN courses c ON c.id=te.course_id
-        WHERE te.id=?
-        """,
-        (evaluation_id,),
-        one=True
-    )
-
-    if not row:
-        flash("التقييم المطلوب غير موجود.")
-        return redirect(url_for("admin_evaluations"))
-
-    if request.method == "POST":
-        overall_raw = request.form.get("manager_overall", "").strip()
-        try:
-            overall = int(overall_raw)
-        except Exception:
-            overall = -1
-
-        if overall < 0 or overall > 100:
-            flash("يجب أن يكون التقييم النهائي من 0 إلى 100.")
-            return redirect(url_for("admin_evaluation_detail", evaluation_id=evaluation_id))
-
-        q(
-            """
-            UPDATE training_evaluations SET
-                manager_completed_at=?,
-                manager_attendance=?,
-                manager_participation=?,
-                manager_comprehension=?,
-                manager_application=?,
-                manager_discipline=?,
-                manager_overall=?,
-                manager_rating=?,
-                manager_notes=?
-            WHERE id=?
-            """,
-            (
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-                request.form.get("manager_attendance", "").strip(),
-                request.form.get("manager_participation", "").strip(),
-                request.form.get("manager_comprehension", "").strip(),
-                request.form.get("manager_application", "").strip(),
-                request.form.get("manager_discipline", "").strip(),
-                overall,
-                _score_rating(overall),
-                request.form.get("manager_notes", "").strip(),
-                evaluation_id
-            ),
-            commit=True
-        )
-
-        flash(f"تم حفظ التقييم النهائي للموظف {row['employee_name']} بنجاح.")
-        return redirect(url_for("admin_evaluation_detail", evaluation_id=evaluation_id))
-
-    def val(name):
-        return row[name] or ""
-
-    html = f"""
-    <div class="card">
-        <h2>تقييم الموظف: {row['employee_name']}</h2>
-        <p><strong>الإدارة:</strong> {row['department'] or '—'}<br>
-        <strong>المسمى الوظيفي:</strong> {row['job'] or '—'}<br>
-        <strong>الدورة:</strong> {row['course_title']}</p>
-    </div>
-
-    <div class="card">
-        <h2>📝 التقييم القبلي الذي عبأه الموظف</h2>
-        <p><strong>المعرفة الحالية:</strong> {val('pre_current_knowledge') or '—'}</p>
-        <p><strong>الخبرة السابقة:</strong><br>{val('pre_experience') or '—'}</p>
-        <p><strong>الثقة قبل الدورة:</strong> {val('pre_confidence') or '—'}</p>
-        <p><strong>التوقعات:</strong><br>{val('pre_expectations') or '—'}</p>
-        <p><strong>الأهداف:</strong><br>{val('pre_goals') or '—'}</p>
-        <p><strong>الاحتياجات:</strong><br>{val('pre_needs') or '—'}</p>
-    </div>
-
-    <div class="card">
-        <h2>📋 التقييم البعدي الذي عبأه الموظف</h2>
-        <p><strong>ما تعلمه:</strong><br>{val('post_learning') or '—'}</p>
-        <p><strong>القدرة على التطبيق:</strong> {val('post_application') or '—'}</p>
-        <p><strong>مدى الاستفادة:</strong> {val('post_benefit') or '—'}</p>
-        <p><strong>الثقة بعد الدورة:</strong> {val('post_confidence') or '—'}</p>
-        <p><strong>التغيير مقارنة بما قبل الدورة:</strong><br>{val('post_change') or '—'}</p>
-        <p><strong>نقاط القوة ومستوى الاستفادة:</strong><br>{val('post_strengths') or '—'}</p>
-        <p><strong>التحديات:</strong><br>{val('post_challenges') or '—'}</p>
-        <p><strong>الملاحظات والتوصيات:</strong><br>{val('post_recommendations') or '—'}</p>
-
-        <h3>التقييم الذاتي للموظف لعناصر تقييم المدير</h3>
-        <p>المشاركة والتفاعل: <strong>{val('post_self_participation') or '—'}</strong></p>
-        <p>استيعاب محتوى الدورة: <strong>{val('post_self_comprehension') or '—'}</strong></p>
-        <p>القدرة على تطبيق التدريب: <strong>{val('post_self_application') or '—'}</strong></p>
-        <p>الالتزام والانضباط: <strong>{val('post_self_discipline') or '—'}</strong></p>
-        <p>التقييم الذاتي العام: <strong>{val('post_self_overall') or '—'} / 100</strong></p>
-    </div>
-
-    <div class="card">
-        <h2>👨‍💼 التقييم النهائي للمدير</h2>
-        <p>راجع إجابات الموظف في التقييم القبلي والبعدي، ثم أكمل تقييمك النهائي أدناه.</p>
-        <form method="post" class="form">
-            <label>الحضور والانتظام</label>
-            <select name="manager_attendance" required>{_rating_options(val('manager_attendance'))}</select>
-
-            <label>المشاركة والتفاعل</label>
-            <select name="manager_participation" required>{_rating_options(val('manager_participation'))}</select>
-
-            <label>استيعاب محتوى الدورة</label>
-            <select name="manager_comprehension" required>{_rating_options(val('manager_comprehension'))}</select>
-
-            <label>القدرة على تطبيق التدريب</label>
-            <select name="manager_application" required>{_rating_options(val('manager_application'))}</select>
-
-            <label>الالتزام والانضباط</label>
-            <select name="manager_discipline" required>{_rating_options(val('manager_discipline'))}</select>
-
-            <label>التقييم النهائي من 100</label>
-            <input type="number" name="manager_overall" min="0" max="100" value="{row['manager_overall'] if row['manager_overall'] is not None else ''}" required>
-
-            <label>ملاحظات المدير وتوصياته</label>
-            <textarea name="manager_notes">{val('manager_notes')}</textarea>
-
-            <button type="submit">حفظ التقييم النهائي للموظف</button>
-        </form>
-    </div>
-
-    <a class="btn" href="/admin/evaluations" style="background:#666;margin-top:15px;">↩️ العودة إلى تقييمات الموظفين</a>
-    """
-
-    return page("التقييم النهائي للموظف", html)
-
-
 # ============================================================
 # بوابة الموظف
 # ============================================================
@@ -6855,15 +4613,13 @@ def employee_portal():
                 SELECT COUNT(*)
                 FROM course_registrations cr_count
                 WHERE cr_count.course_id=c.id
-                AND cr_count.status='approved'
             ) AS registered_count,
-            (
-                SELECT cr_status.status
-                FROM course_registrations cr_status
-                WHERE cr_status.course_id=c.id
-                AND cr_status.employee_id=?
-                LIMIT 1
-            ) AS registration_status
+            EXISTS(
+                SELECT 1
+                FROM course_registrations cr_exists
+                WHERE cr_exists.course_id=c.id
+                AND cr_exists.employee_id=?
+            ) AS is_registered
         FROM courses c
         ORDER BY c.id DESC
         """,
@@ -6988,7 +4744,7 @@ def employee_portal():
 
     # الدورات التدريبية والتسجيل فيها
     courses_html = """
-    <h3 id="available-courses">📚 الدورات المتوفرة</h3>
+    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
 
     <div class="card">
         <p>
@@ -7010,19 +4766,18 @@ def employee_portal():
                 course["seats"] or 0
             )
 
-            registration_status = (
-                course["registration_status"]
-                or ""
+            is_registered = bool(
+                course["is_registered"]
             )
 
-            if registration_status == "approved":
+            if is_registered:
 
                 action_html = f"""
                 <div
                     class="alert"
                     style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
                 >
-                    ✅ تمت الموافقة على تسجيلك في هذه الدورة.
+                    ✅ أنت مسجل في هذه الدورة.
                 </div>
 
                 <form
@@ -7039,40 +4794,6 @@ def employee_portal():
                 </form>
                 """
 
-            elif registration_status == "pending":
-
-                action_html = """
-                <div
-                    class="alert"
-                    style="background:#fff8e1;border-right:6px solid #d18b00;"
-                >
-                    ⏳ تم إرسال طلب التسجيل إلى المدير، وبانتظار الموافقة.
-                </div>
-                """
-
-            elif registration_status == "rejected":
-
-                action_html = f"""
-                <div
-                    class="alert"
-                    style="background:#fff1f0;border-right:6px solid #b42318;"
-                >
-                    ❌ تم رفض طلب تسجيلك في هذه الدورة.
-                </div>
-
-                <form
-                    method="post"
-                    action="/courses/register/{course["id"]}"
-                >
-                    <button
-                        type="submit"
-                        style="background:#2f6f3e;"
-                    >
-                        📝 إعادة طلب التسجيل
-                    </button>
-                </form>
-                """
-
             elif seats > 0 and registered_count >= seats:
 
                 action_html = """
@@ -7080,7 +4801,7 @@ def employee_portal():
                     class="alert"
                     style="background:#fff1f0;border-right:6px solid #b42318;"
                 >
-                    ❌ اكتمل عدد الدورة المحدد، نتمنى لك التوفيق في دورة أخرى.
+                    ❌ اكتمل عدد المقاعد المتاحة.
                 </div>
                 """
 
@@ -7095,7 +4816,7 @@ def employee_portal():
                         type="submit"
                         style="background:#2f6f3e;"
                     >
-                        📝 طلب التسجيل في الدورة
+                        📝 التسجيل في الدورة
                     </button>
                 </form>
                 """
@@ -7144,62 +4865,6 @@ def employee_portal():
         </div>
         """
 
-    # جلب تقييمات الموظف بعد الدورات
-    evaluation_rows = q(
-        """
-        SELECT
-            v.rating,
-            v.attendance_status,
-            v.participation,
-            v.comprehension,
-            v.application,
-            v.benefit,
-            v.discipline,
-            v.final_score,
-            v.grade,
-            v.strengths,
-            v.notes,
-            v.created_at,
-            c.title AS course_title
-        FROM evaluations v
-        JOIN courses c ON c.id=v.course_id
-        WHERE v.employee_id=?
-        ORDER BY v.id DESC
-        """,
-        (employee_id,)
-    )
-
-    evaluations_html = """
-    <h3>
-        ⭐ تقييماتي بعد الدورات
-    </h3>
-    """
-
-    if evaluation_rows:
-        for evaluation in evaluation_rows:
-            evaluations_html += f"""
-            <div class="card">
-                <h3>{evaluation["course_title"]}</h3>
-                <p><strong>الحضور:</strong> {evaluation["attendance_status"] or "غير محدد"}</p>
-                <p><strong>المشاركة والتفاعل:</strong> {evaluation["participation"] or ""}/5</p>
-                <p><strong>استيعاب محتوى الدورة:</strong> {evaluation["comprehension"] or ""}/5</p>
-                <p><strong>القدرة على التطبيق:</strong> {evaluation["application"] or ""}/5</p>
-                <p><strong>مدى الاستفادة:</strong> {evaluation["benefit"] or ""}/5</p>
-                <p><strong>الالتزام والانضباط:</strong> {evaluation["discipline"] or ""}/5</p>
-                <p><strong>التقييم النهائي:</strong> {evaluation["final_score"] if evaluation["final_score"] is not None else ""}/100</p>
-                <p><strong>التقدير:</strong> {evaluation["grade"] or ""}</p>
-                <p><strong>نقاط القوة / مستوى الاستفادة:</strong> {evaluation["strengths"] or "لا توجد ملاحظات مسجلة."}</p>
-                <p><strong>الملاحظات والتوصيات:</strong> {evaluation["notes"] or "لا توجد ملاحظات مسجلة."}</p>
-                <small>{evaluation["created_at"]}</small>
-            </div>
-            """
-    else:
-        evaluations_html += """
-        <div class="empty">
-            لا توجد تقييمات مسجلة لك حتى الآن.
-        </div>
-        """
-
     employee_name = employee["name"]
 
     department = (
@@ -7230,38 +4895,6 @@ def employee_portal():
             استبانة الاحتياج التدريبي
         </a>
 
-        <a
-            class="btn"
-            href="/employee#available-courses"
-            style="background:#123b5d;"
-        >
-            📚 الدورات المتوفرة
-        </a>
-
-        <a
-            class="btn"
-            href="/employee/evaluations"
-            style="background:#2f6f3e;"
-        >
-            تقييماتي قبل وبعد الدورات
-        </a>
-
-        <a
-            class="btn"
-            href="/employee/course-attendance"
-            style="background:#123b5d;"
-        >
-            📋 حافظة حضور الدورة
-        </a>
-
-        <a
-            class="btn"
-            href="/employee/messages"
-            style="background:#7a4b00;"
-        >
-            ✉️ مراسلة مدير النظام
-        </a>
-
     </div>
     """
 
@@ -7270,7 +4903,6 @@ def employee_portal():
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
         + courses_html
-        + evaluations_html
         + "<h3>الحضور</h3>"
         + attendance_table
         + "<h3>التعاميم</h3>"
@@ -7280,420 +4912,6 @@ def employee_portal():
     return page(
         "بوابة الموظف",
         body
-    )
-
-
-# ============================================================
-# التقارير والسجل التدريبي
-# ============================================================
-
-def _report_rows(employee_id=None, course_id=None):
-
-    params = []
-    where = []
-
-    if employee_id is not None:
-        where.append("e.id=?")
-        params.append(employee_id)
-
-    if course_id is not None:
-        where.append("c.id=?")
-        params.append(course_id)
-
-    where_sql = ""
-    if where:
-        where_sql = "WHERE " + " AND ".join(where)
-
-    participation_condition = "(cr.id IS NOT NULL OR ca.total_days IS NOT NULL OR ev.evaluation_id IS NOT NULL)"
-    if where_sql:
-        where_sql += " AND " + participation_condition
-    else:
-        where_sql = "WHERE " + participation_condition
-
-    return q(
-        f"""
-        SELECT
-            e.id AS employee_id,
-            e.name AS employee_name,
-            e.department,
-            e.job,
-            e.username,
-            c.id AS course_id,
-            c.title AS course_title,
-            c.trainer,
-            c.start_date,
-            c.end_date,
-            c.place,
-            cr.status AS registration_status,
-            cr.registered_at,
-            COALESCE(ca.present_days, 0) AS present_days,
-            COALESCE(ca.absent_days, 0) AS absent_days,
-            COALESCE(ca.total_days, 0) AS total_days,
-            ev.final_score,
-            ev.grade,
-            ev.created_at AS evaluation_date
-        FROM employees e
-        CROSS JOIN courses c
-        LEFT JOIN course_registrations cr
-            ON cr.employee_id=e.id AND cr.course_id=c.id
-        LEFT JOIN (
-            SELECT
-                employee_id,
-                course_id,
-                SUM(CASE WHEN manager_status='نعم' THEN 1 ELSE 0 END) AS present_days,
-                SUM(CASE WHEN manager_status='لا' THEN 1 ELSE 0 END) AS absent_days,
-                COUNT(*) AS total_days
-            FROM course_attendance
-            GROUP BY employee_id, course_id
-        ) ca
-            ON ca.employee_id=e.id AND ca.course_id=c.id
-        LEFT JOIN (
-            SELECT DISTINCT ON (employee_id, course_id)
-                id AS evaluation_id,
-                employee_id,
-                course_id,
-                final_score,
-                grade,
-                created_at
-            FROM evaluations
-            ORDER BY employee_id, course_id, id DESC
-        ) ev
-            ON ev.employee_id=e.id AND ev.course_id=c.id
-        {where_sql}
-        ORDER BY e.name, c.start_date, c.id
-        """,
-        tuple(params)
-    )
-
-
-def _arabic_pdf_text(value):
-
-    text_value = "" if value is None else str(value)
-
-    if arabic_reshaper and get_display:
-        try:
-            return get_display(arabic_reshaper.reshape(text_value))
-        except Exception:
-            return text_value
-
-    return text_value
-
-
-def _pdf_font_name():
-
-    if SimpleDocTemplate is None:
-        return None
-
-    candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
-    ]
-
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                pdfmetrics.registerFont(TTFont("AppDejaVu", path))
-                return "AppDejaVu"
-            except Exception:
-                pass
-
-    return "Helvetica"
-
-
-@app.route("/reports")
-@admin_required
-def reports():
-
-    employees = q(
-        "SELECT id, name FROM employees WHERE username<>? AND username<>? ORDER BY name",
-        ("admin", ADMIN_EMAIL)
-    )
-
-    courses = q(
-        "SELECT id, title FROM courses ORDER BY id DESC"
-    )
-
-    selected_employee = request.args.get("employee_id", "")
-    selected_course = request.args.get("course_id", "")
-
-    employee_id = int(selected_employee) if selected_employee.isdigit() else None
-    course_id = int(selected_course) if selected_course.isdigit() else None
-
-    rows = _report_rows(employee_id, course_id)
-
-    options_employees = '<option value="">كل الموظفين</option>'
-    for employee in employees:
-        selected = " selected" if employee_id == employee["id"] else ""
-        options_employees += f'<option value="{employee["id"]}"{selected}>{employee["name"]}</option>'
-
-    options_courses = '<option value="">كل الدورات</option>'
-    for course in courses:
-        selected = " selected" if course_id == course["id"] else ""
-        options_courses += f'<option value="{course["id"]}"{selected}>{course["title"]}</option>'
-
-    query_string = ""
-    if employee_id is not None:
-        query_string += f"employee_id={employee_id}&"
-    if course_id is not None:
-        query_string += f"course_id={course_id}&"
-
-    html = f"""
-    <div class="card">
-        <h2>📄 التقارير والسجلات التدريبية</h2>
-        <p>يمكنك اختيار موظف أو دورة ثم عرض السجل وتصديره مباشرة بصيغة Excel أو PDF.</p>
-        <form method="get">
-            <label>الموظف</label>
-            <select name="employee_id">{options_employees}</select>
-            <label>الدورة</label>
-            <select name="course_id">{options_courses}</select>
-            <button type="submit">🔎 عرض التقرير</button>
-        </form>
-    </div>
-
-    <div class="card">
-        <a class="btn" href="/reports/export/excel?{query_string}" style="background:#2f6f3e;">📊 تصدير Excel</a>
-        <a class="btn" href="/reports/export/pdf?{query_string}" style="background:#8b2f2f;">📄 تصدير PDF</a>
-    </div>
-    """
-
-    if not rows:
-        html += '<div class="empty">لا توجد سجلات تدريبية مطابقة للاختيار الحالي.</div>'
-        return page("التقارير والسجلات التدريبية", html)
-
-    table = """
-    <table>
-        <tr>
-            <th>الموظف</th>
-            <th>الإدارة</th>
-            <th>الدورة</th>
-            <th>التسجيل</th>
-            <th>الحضور</th>
-            <th>الغياب</th>
-            <th>التقييم</th>
-            <th>التقدير</th>
-        </tr>
-    """
-
-    for row in rows:
-        table += f"""
-        <tr>
-            <td>{row['employee_name']}</td>
-            <td>{row['department'] or ''}</td>
-            <td>{row['course_title']}</td>
-            <td>{row['registration_status'] or 'سجل تدريبي'}</td>
-            <td>{row['present_days'] or 0}</td>
-            <td>{row['absent_days'] or 0}</td>
-            <td>{row['final_score'] if row['final_score'] is not None else '—'}</td>
-            <td>{row['grade'] or '—'}</td>
-        </tr>
-        """
-
-    table += "</table>"
-    return page("التقارير والسجلات التدريبية", html + table)
-
-
-@app.route("/employee/training-record")
-@emp_required
-def employee_training_record():
-
-    employee_id = session.get("employee_id")
-    employee = q("SELECT * FROM employees WHERE id=?", (employee_id,), one=True)
-
-    if not employee:
-        session.clear()
-        return redirect(url_for("employee_login"))
-
-    rows = _report_rows(employee_id=employee_id)
-
-    html = f"""
-    <div class="card">
-        <h2>🎓 سجلي التدريبي</h2>
-        <p><strong>الموظف:</strong> {employee['name']}</p>
-        <p><strong>الإدارة:</strong> {employee['department'] or ''}</p>
-        <p><strong>المسمى الوظيفي:</strong> {employee['job'] or ''}</p>
-        <p>يمكنك الاطلاع على سجلك التدريبي من خلال النظام، ولا يتوفر للموظف تنزيل السجل بصيغة Excel أو PDF.</p>
-    </div>
-    """
-
-    if not rows:
-        html += '<div class="empty">لا توجد سجلات تدريبية لك حتى الآن.</div>'
-        return page("سجلي التدريبي", html)
-
-    table = """
-    <table>
-        <tr>
-            <th>الدورة</th>
-            <th>المدرب</th>
-            <th>التاريخ</th>
-            <th>الحضور</th>
-            <th>الغياب</th>
-            <th>التقييم</th>
-            <th>التقدير</th>
-        </tr>
-    """
-
-    for row in rows:
-        table += f"""
-        <tr>
-            <td>{row['course_title']}</td>
-            <td>{row['trainer'] or ''}</td>
-            <td>{row['start_date'] or ''} إلى {row['end_date'] or ''}</td>
-            <td>{row['present_days'] or 0}</td>
-            <td>{row['absent_days'] or 0}</td>
-            <td>{row['final_score'] if row['final_score'] is not None else '—'}</td>
-            <td>{row['grade'] or '—'}</td>
-        </tr>
-        """
-
-    table += "</table>"
-    return page("سجلي التدريبي", html + table)
-
-
-@app.route("/reports/export/excel")
-@admin_required
-def export_training_excel():
-
-    if Workbook is None:
-        return "مكتبة openpyxl غير مثبتة. أضف openpyxl إلى requirements.txt", 500
-
-    employee_id = request.args.get("employee_id")
-    course_id = request.args.get("course_id")
-    employee_id = int(employee_id) if employee_id and employee_id.isdigit() else None
-    course_id = int(course_id) if course_id and course_id.isdigit() else None
-
-    rows = _report_rows(employee_id, course_id)
-
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "السجل التدريبي"
-
-    headers = [
-        "اسم الموظف", "الإدارة", "المسمى الوظيفي", "الدورة", "المدرب",
-        "بداية الدورة", "نهاية الدورة", "مكان التدريب", "حالة التسجيل",
-        "الحضور", "الغياب", "إجمالي الأيام", "التقييم النهائي", "التقدير", "تاريخ التقييم"
-    ]
-
-    sheet.append(headers)
-    for cell in sheet[1]:
-        cell.font = Font(bold=True)
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-
-    for row in rows:
-        sheet.append([
-            row["employee_name"], row["department"] or "", row["job"] or "",
-            row["course_title"], row["trainer"] or "", row["start_date"] or "",
-            row["end_date"] or "", row["place"] or "", row["registration_status"] or "",
-            row["present_days"] or 0, row["absent_days"] or 0, row["total_days"] or 0,
-            row["final_score"] if row["final_score"] is not None else "",
-            row["grade"] or "", row["evaluation_date"] or ""
-        ])
-
-    for column_cells in sheet.columns:
-        max_length = max(len(str(cell.value or "")) for cell in column_cells)
-        sheet.column_dimensions[column_cells[0].column_letter].width = min(max(max_length + 2, 12), 35)
-
-    output = BytesIO()
-    workbook.save(output)
-    output.seek(0)
-
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name="training-record.xlsx",
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-
-
-@app.route("/reports/export/pdf")
-@admin_required
-def export_training_pdf():
-
-    if SimpleDocTemplate is None:
-        return "مكتبة reportlab غير مثبتة. أضف reportlab إلى requirements.txt", 500
-
-    employee_id = request.args.get("employee_id")
-    course_id = request.args.get("course_id")
-    employee_id = int(employee_id) if employee_id and employee_id.isdigit() else None
-    course_id = int(course_id) if course_id and course_id.isdigit() else None
-
-    rows = _report_rows(employee_id, course_id)
-
-    output = BytesIO()
-    document = SimpleDocTemplate(
-        output,
-        pagesize=landscape(A4),
-        rightMargin=25,
-        leftMargin=25,
-        topMargin=25,
-        bottomMargin=25
-    )
-
-    font_name = _pdf_font_name()
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "ArabicTitle",
-        parent=styles["Title"],
-        fontName=font_name,
-        fontSize=16,
-        alignment=TA_CENTER,
-        leading=20
-    )
-    cell_style = ParagraphStyle(
-        "ArabicCell",
-        parent=styles["BodyText"],
-        fontName=font_name,
-        fontSize=8,
-        alignment=TA_RIGHT,
-        leading=10
-    )
-
-    story = [
-        Paragraph(_arabic_pdf_text("نظام إدارة التدريب والتأهيل"), title_style),
-        Spacer(1, 12),
-        Paragraph(_arabic_pdf_text("السجل التدريبي والتقرير"), title_style),
-        Spacer(1, 12)
-    ]
-
-    data = [[
-        Paragraph(_arabic_pdf_text("الموظف"), cell_style),
-        Paragraph(_arabic_pdf_text("الإدارة"), cell_style),
-        Paragraph(_arabic_pdf_text("الدورة"), cell_style),
-        Paragraph(_arabic_pdf_text("التسجيل"), cell_style),
-        Paragraph(_arabic_pdf_text("الحضور"), cell_style),
-        Paragraph(_arabic_pdf_text("الغياب"), cell_style),
-        Paragraph(_arabic_pdf_text("التقييم"), cell_style),
-        Paragraph(_arabic_pdf_text("التقدير"), cell_style)
-    ]]
-
-    for row in rows:
-        data.append([
-            Paragraph(_arabic_pdf_text(row["employee_name"]), cell_style),
-            Paragraph(_arabic_pdf_text(row["department"] or ""), cell_style),
-            Paragraph(_arabic_pdf_text(row["course_title"]), cell_style),
-            Paragraph(_arabic_pdf_text(row["registration_status"] or ""), cell_style),
-            Paragraph(_arabic_pdf_text(row["present_days"] or 0), cell_style),
-            Paragraph(_arabic_pdf_text(row["absent_days"] or 0), cell_style),
-            Paragraph(_arabic_pdf_text(row["final_score"] if row["final_score"] is not None else "—"), cell_style),
-            Paragraph(_arabic_pdf_text(row["grade"] or "—"), cell_style)
-        ])
-
-    table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (0, 0), (-1, -1), "RIGHT")
-    ]))
-
-    story.append(table)
-    document.build(story)
-    output.seek(0)
-
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name="training-record.pdf",
-        mimetype="application/pdf"
     )
 
 
