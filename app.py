@@ -4814,6 +4814,8 @@ def employee_portal():
     )
 
     attendance_table = """
+    <section id="attendance">
+    <h3>حافظة حضور الدورة</h3>
     <table>
 
         <tr>
@@ -4857,7 +4859,7 @@ def employee_portal():
         </tr>
         """
 
-    attendance_table += "</table>"
+    attendance_table += "</table></section>"
 
     messages_html = ""
 
@@ -4931,7 +4933,8 @@ def employee_portal():
 
     # الدورات التدريبية والتسجيل فيها
     courses_html = """
-    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
+    <section id="courses">
+    <h3>📚 الدورات المتوفرة</h3>
 
     <div class="card">
         <p>
@@ -5051,6 +5054,7 @@ def employee_portal():
             لا توجد دورات تدريبية متاحة حالياً.
         </div>
         """
+    courses_html += "</section>"
 
     employee_name = employee["name"]
 
@@ -5085,8 +5089,19 @@ def employee_portal():
     </div>
     """
 
+    portal_menu = """
+    <div class="card" id="employee-services">
+      <h3>الخدمات الإلكترونية للموظف</h3>
+      <p><a class="btn" href="/training-needs">استبانة الاحتياج التدريبي</a></p>
+      <p><a class="btn" href="#courses">الدورات المتوفرة</a></p>
+      <p><a class="btn" href="#ratings">تقييماتي قبل وبعد الدورات</a></p>
+      <p><a class="btn" href="#attendance">حافظة حضور الدورة</a></p>
+      <p><a class="btn" href="#messages">مراسلة مدير النظام</a></p>
+    </div>
+    """
+
     # تقييم الدورات التي حضرها الموظف
-    ratings_html = "<h3>⭐ تقييم الدورات التي حضرتها</h3>"
+    ratings_html = '<section id="ratings"><h3>⭐ تقييماتي قبل وبعد الدورات</h3>'
     if attendance_rows:
         for attended_course in attendance_rows:
             old_rating = q("""
@@ -5116,9 +5131,11 @@ def employee_portal():
             """
     else:
         ratings_html += '<div class="empty">سيظهر التقييم بعد تسجيل حضورك في دورة تدريبية.</div>'
+    ratings_html += '</section>'
 
     message_form = """
-    <h3>✉️ مراسلة إدارة التدريب والتأهيل</h3>
+    <section id="messages">
+    <h3>✉️ مراسلة مدير النظام</h3>
     <div class="card">
       <form method="post" action="/employee-message">
         <input name="subject" placeholder="موضوع الرسالة" required>
@@ -5126,6 +5143,7 @@ def employee_portal():
         <button type="submit">إرسال الرسالة</button>
       </form>
     </div>
+    </section>
     """
 
     my_messages = q("""
@@ -5145,6 +5163,7 @@ def employee_portal():
 
     body = (
         profile
+        + portal_menu
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
         + courses_html
