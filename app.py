@@ -4773,44 +4773,6 @@ def employee_portal():
         (employee_id,)
     )
 
-    training_record_rows = q(
-        """
-        SELECT
-            c.title AS course,
-            cr.registered_at,
-            a.status AS attendance_status,
-            a.date AS attendance_date
-        FROM course_registrations cr
-        JOIN courses c ON c.id=cr.course_id
-        LEFT JOIN attendance a
-            ON a.course_id=cr.course_id
-            AND a.employee_id=cr.employee_id
-        WHERE cr.employee_id=?
-        ORDER BY cr.id DESC
-        """,
-        (employee_id,)
-    )
-
-    training_record_html = """
-    <section id="training-record">
-      <h3>📁 سجلي التدريبي</h3>
-      <table>
-        <tr><th>الدورة</th><th>تاريخ التسجيل</th><th>حالة الحضور</th><th>تاريخ الحضور</th></tr>
-    """
-    if training_record_rows:
-        for item in training_record_rows:
-            training_record_html += f"""
-            <tr>
-              <td>{item["course"]}</td>
-              <td>{item["registered_at"] or "—"}</td>
-              <td>{item["attendance_status"] or "لم يسجل الحضور بعد"}</td>
-              <td>{item["attendance_date"] or "—"}</td>
-            </tr>
-            """
-    else:
-        training_record_html += '<tr><td colspan="4">لا توجد دورات مسجلة في سجلك التدريبي حتى الآن.</td></tr>'
-    training_record_html += "</table></section>"
-
     message_rows = q(
         """
         SELECT *
@@ -4852,8 +4814,6 @@ def employee_portal():
     )
 
     attendance_table = """
-    <section id="attendance">
-    <h3>حافظة حضور الدورة</h3>
     <table>
 
         <tr>
@@ -4897,7 +4857,7 @@ def employee_portal():
         </tr>
         """
 
-    attendance_table += "</table></section>"
+    attendance_table += "</table>"
 
     messages_html = ""
 
@@ -4971,8 +4931,7 @@ def employee_portal():
 
     # الدورات التدريبية والتسجيل فيها
     courses_html = """
-    <section id="courses">
-    <h3>📚 الدورات المتوفرة</h3>
+    <h3>📚 الدورات التدريبية المتاحة والتسجيل</h3>
 
     <div class="card">
         <p>
@@ -5092,7 +5051,6 @@ def employee_portal():
             لا توجد دورات تدريبية متاحة حالياً.
         </div>
         """
-    courses_html += "</section>"
 
     employee_name = employee["name"]
 
@@ -5127,93 +5085,102 @@ def employee_portal():
     </div>
     """
 
-    portal_menu = """
-    <div class="card" id="employee-services">
-      <h3>الخدمات الإلكترونية للموظف</h3>
-      <p><a class="btn" href="/training-needs">استبانة الاحتياج التدريبي</a></p>
-      <p><a class="btn" href="#courses">الدورات المتوفرة</a></p>
-      <p><a class="btn" href="#ratings">تقييماتي قبل وبعد الدورات</a></p>
-      <p><a class="btn" href="#attendance">حافظة حضور الدورة</a></p>
-      <p><a class="btn" href="#training-record">سجلي التدريبي</a></p>
-      <p><a class="btn" href="#messages">مراسلة مدير النظام</a></p>
-    </div>
-    """
-
-    # تقييم الدورات التي حضرها الموظف
+    # تقييمات الموظف للدورات التي حضرها، بما فيها تقييمات ما قبل وبعد الدورة
+    evaluation_rows = q("""
+        SELECT v.*, c.title AS course_title
+        FROM evaluations v
+        JOIN courses c ON c.id=v.course_id
+        WHERE v.employee_id=?
+        ORDER BY v.id DESC
+    """, (employee_id,))
     ratings_html = '<section id="ratings"><h3>⭐ تقييماتي قبل وبعد الدورات</h3>'
-    if attendance_rows:
-        for attended_course in attendance_rows:
-            old_rating = q("""
-                SELECT rating, comments FROM course_ratings
-                WHERE employee_id=? AND course_id=?
-                ORDER BY id DESC LIMIT 1
-            """, (employee_id, attended_course["course_id"]), one=True)
-            current_rating = old_rating["rating"] if old_rating else 5
-            current_comments = old_rating["comments"] or "" if old_rating else ""
+    if evaluation_rows:
+        for ev in evaluation_rows:
             ratings_html += f"""
             <div class="card">
-              <strong>{attended_course['course']}</strong>
-              <form method="post" action="/course-rating">
-                <input type="hidden" name="course_id" value="{attended_course['course_id']}">
-                <label>تقييمك من 1 إلى 5 نجوم</label>
-                <select name="rating">
-                  <option value="5" {'selected' if current_rating == 5 else ''}>5 - ممتاز</option>
-                  <option value="4" {'selected' if current_rating == 4 else ''}>4 - جيد جداً</option>
-                  <option value="3" {'selected' if current_rating == 3 else ''}>3 - جيد</option>
-                  <option value="2" {'selected' if current_rating == 2 else ''}>2 - مقبول</option>
-                  <option value="1" {'selected' if current_rating == 1 else ''}>1 - ضعيف</option>
-                </select>
-                <textarea name="comments" rows="3" placeholder="ملاحظاتك عن الدورة">{current_comments}</textarea>
-                <button type="submit">حفظ التقييم</button>
-              </form>
+              <strong>{ev["course_title"]}</strong>
+              <p>التقييم: {ev["grade"] or ev["rating"] or "—"} | النتيجة: {ev["final_score"] or "—"}</p>
+              <p>نقاط القوة: {ev["strengths"] or "—"}</p>
+              <p>ملاحظات: {ev["notes"] or "—"}</p>
+              <small>{ev["created_at"] or ""}</small>
             </div>
             """
     else:
-        ratings_html += '<div class="empty">سيظهر التقييم بعد تسجيل حضورك في دورة تدريبية.</div>'
+        ratings_html += '<div class="empty">لا توجد تقييمات مسجلة لك حتى الآن.</div>'
     ratings_html += '</section>'
 
-    message_form = """
-    <section id="messages">
-    <h3>✉️ مراسلة مدير النظام</h3>
-    <div class="card">
-      <form method="post" action="/employee-message">
-        <input name="subject" placeholder="موضوع الرسالة" required>
-        <textarea name="body" rows="5" placeholder="اكتب رسالتك للإدارة" required></textarea>
-        <button type="submit">إرسال الرسالة</button>
-      </form>
-    </div>
-    </section>
-    """
-
+    # رسائل الموظف وردود الإدارة
     my_messages = q("""
         SELECT * FROM employee_messages
         WHERE employee_id=? ORDER BY id DESC
     """, (employee_id,))
-    my_messages_html = "<h3>رسائلي وردود الإدارة</h3>"
+    message_box = """
+    <section id="messages">
+      <h3>✉️ مراسلة مدير النظام</h3>
+      <div class="card">
+        <form method="post" action="/employee-message">
+          <input name="subject" placeholder="موضوع الرسالة" required>
+          <textarea name="body" rows="4" placeholder="اكتب رسالتك إلى مدير النظام" required></textarea>
+          <button type="submit">إرسال الرسالة</button>
+        </form>
+      </div>
+      <h3>رسائلي وردود الإدارة</h3>
+    """
     for msg in my_messages:
-        my_messages_html += f"""
+        message_box += f"""
         <div class="card">
-          <strong>{msg['subject']}</strong>
-          <p>{msg['body']}</p>
-          <small>{msg['created_at']}</small>
-          <p><strong>رد الإدارة:</strong> {msg['reply'] or 'بانتظار الرد'}</p>
+          <strong>{msg["subject"]}</strong>
+          <p>{msg["body"]}</p>
+          <small>{msg["created_at"]}</small>
+          <p><strong>رد الإدارة:</strong> {msg["reply"] or "بانتظار الرد"}</p>
         </div>
         """
+    message_box += '</section>'
+
+    training_record_rows = q("""
+        SELECT c.title AS course, cr.registered_at,
+               a.status AS attendance_status, a.date AS attendance_date
+        FROM course_registrations cr
+        JOIN courses c ON c.id=cr.course_id
+        LEFT JOIN attendance a ON a.course_id=cr.course_id AND a.employee_id=cr.employee_id
+        WHERE cr.employee_id=?
+        ORDER BY cr.id DESC
+    """, (employee_id,))
+    training_record_html = '<section id="training-record"><h3>📁 سجلي التدريبي</h3><table><tr><th>الدورة</th><th>تاريخ التسجيل</th><th>الحضور</th><th>تاريخ الحضور</th></tr>'
+    for item in training_record_rows:
+        training_record_html += f'<tr><td>{item["course"]}</td><td>{item["registered_at"] or "—"}</td><td>{item["attendance_status"] or "—"}</td><td>{item["attendance_date"] or "—"}</td></tr>'
+    if not training_record_rows:
+        training_record_html += '<tr><td colspan="4">لا توجد دورات مسجلة حتى الآن.</td></tr>'
+    training_record_html += '</table></section>'
+
+    profile = profile.replace(
+        '</div>',
+        """
+        <nav class="card" style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a class="btn" href="/training-needs">استبانة الاحتياج التدريبي</a>
+          <a class="btn" href="#courses">الدورات المتوفرة</a>
+          <a class="btn" href="#ratings">تقييماتي قبل وبعد الدورات</a>
+          <a class="btn" href="#attendance">حافظة حضور الدورة</a>
+          <a class="btn" href="#training-record">سجلي التدريبي</a>
+          <a class="btn" href="#messages">مراسلة مدير النظام</a>
+        </nav>
+        </div>
+        """,
+        1
+    )
 
     body = (
         profile
-        + portal_menu
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
         + courses_html
+        + ratings_html
         + training_record_html
         + "<h3>الحضور</h3>"
         + attendance_table
-        + ratings_html
-        + message_form
-        + my_messages_html
         + "<h3>التعاميم</h3>"
         + messages_html
+        + message_box
     )
 
     return page(
