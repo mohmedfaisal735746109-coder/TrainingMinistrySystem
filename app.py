@@ -356,6 +356,17 @@ def init_db():
             """
         )
 
+        # حالة طلب التسجيل: معلق / مقبول / مرفوض
+        cursor.execute(
+            "ALTER TABLE course_registrations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'"
+        )
+        cursor.execute(
+            "ALTER TABLE course_registrations ADD COLUMN IF NOT EXISTS decision_note TEXT"
+        )
+        cursor.execute(
+            "ALTER TABLE course_registrations ADD COLUMN IF NOT EXISTS decided_at TEXT"
+        )
+
         connection.commit()
 
     except Exception:
@@ -3226,6 +3237,50 @@ def delete_course(course_id):
 
 
 # ============================================================
+# موافقة / رفض طلب تسجيل موظف في دورة
+# ============================================================
+
+@app.route("/courses/registration/<int:registration_id>/decision", methods=["POST"])
+@admin_required
+def decide_course_registration(registration_id):
+    decision = request.form.get("decision", "").strip()
+    note = request.form.get("note", "").strip()
+    if decision not in ("approved", "rejected"):
+        flash("قرار غير صحيح.")
+        return redirect(request.referrer or url_for("courses"))
+
+    row = q("""
+        SELECT cr.id, cr.employee_id, c.title
+        FROM course_registrations cr
+        JOIN courses c ON c.id=cr.course_id
+        WHERE cr.id=?
+    """, (registration_id,), one=True)
+    if not row:
+        flash("طلب التسجيل غير موجود.")
+        return redirect(url_for("courses"))
+
+    status_ar = "مقبول" if decision == "approved" else "مرفوض"
+    q("""
+        UPDATE course_registrations
+        SET status=?, decision_note=?, decided_at=?
+        WHERE id=?
+    """, (decision, note, datetime.now().strftime("%Y-%m-%d %H:%M"), registration_id), commit=True)
+
+    try:
+        send_push_to_employee(
+            row["employee_id"],
+            "تحديث طلب التسجيل في الدورة",
+            f"طلبك لدورة «{row['title']}» أصبح {status_ar}." + (f" السبب: {note}" if note and decision == "rejected" else ""),
+            "/employee"
+        )
+    except Exception:
+        pass
+
+    flash(f"تم {status_ar} طلب التسجيل بنجاح.")
+    return redirect(request.referrer or url_for("courses"))
+
+
+# ============================================================
 # عرض الموظفين المسجلين في الدورة
 # ============================================================
 
@@ -3260,6 +3315,9 @@ def course_registrations(course_id):
         SELECT
             cr.id,
             cr.registered_at,
+            cr.status,
+            cr.decision_note,
+            cr.id AS registration_id,
             e.name,
             e.department,
             e.job,
@@ -3301,6 +3359,8 @@ def course_registrations(course_id):
             <th>الهاتف</th>
             <th>البريد الإلكتروني</th>
             <th>تاريخ التسجيل</th>
+            <th>حالة الطلب</th>
+            <th>الإجراء</th>
         </tr>
     """
 
@@ -3335,10 +3395,15 @@ def course_registrations(course_id):
                     {row["username"] or ""}
                 </td>
 
+                <td>{row["registered_at"]}</td>
                 <td>
-                    {row["registered_at"]}
+                    {"معلق" if row["status"] == "pending" else "مقبول" if row["status"] == "approved" else "مرفوض"}
+                    {("<br><small>" + (row["decision_note"] or "") + "</small>") if row["decision_note"] else ""}
                 </td>
-
+                <td>
+                    {('<form method="post" action="/courses/registration/' + str(row["registration_id"]) + '/decision" style="display:inline"><button name="decision" value="approved">موافقة</button></form>') if row["status"] == "pending" else ""}
+                    {('<form method="post" action="/courses/registration/' + str(row["registration_id"]) + '/decision" style="display:inline"><input name="note" placeholder="سبب الرفض"><button name="decision" value="rejected" style="background:#b42318">رفض</button></form>') if row["status"] == "pending" else ""}
+                </td>
             </tr>
             """
 
@@ -3489,7 +3554,7 @@ def register_course(course_id):
         )
 
         flash(
-            f"تم تسجيلك في دورة «{course['title']}» بنجاح."
+            f"تم إرسال طلب التسجيل في دورة «{course['title']}» إلى مدير النظام للموافقة."
         )
 
     except Exception:
@@ -4976,11 +5041,17 @@ def employee_portal():
                 FROM course_registrations cr_exists
                 WHERE cr_exists.course_id=c.id
                 AND cr_exists.employee_id=?
-            ) AS is_registered
+            ) AS is_registered,
+            (
+                SELECT cr_status.status
+                FROM course_registrations cr_status
+                WHERE cr_status.course_id=c.id
+                AND cr_status.employee_id=?
+            ) AS registration_status
         FROM courses c
         ORDER BY c.id DESC
         """,
-        (employee_id,)
+        (employee_id, employee_id)
     )
 
     attendance_table = """
