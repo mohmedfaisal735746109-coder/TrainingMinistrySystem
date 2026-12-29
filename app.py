@@ -5447,113 +5447,123 @@ def admin_training_needs():
 @emp_required
 def training_needs():
 
-    employee_id = session.get(
-        "employee_id"
-    )
-
+    employee_id = session.get("employee_id")
     employee = q(
-        """
-        SELECT *
-        FROM employees
-        WHERE id=?
-        """,
+        "SELECT id, name, department, job FROM employees WHERE id=?",
         (employee_id,),
         one=True
     )
 
     if not employee:
-
         session.clear()
-
-        return redirect(
-            url_for("employee_login")
-        )
+        return redirect(url_for("employee_login"))
 
     if request.method == "POST":
-
+        course_names = request.form.getlist("course_name")
+        priorities = request.form.getlist("priority")
+        reasons = request.form.getlist("reason")
+        notes = request.form.getlist("notes")
         saved_count = 0
 
-        course_names = request.form.getlist(
-            "course_name"
-        )
-
-        priorities = request.form.getlist(
-            "priority"
-        )
-
-        reasons = request.form.getlist(
-            "reason"
-        )
-
-        notes = request.form.getlist(
-            "notes"
-        )
-
-        for index, course_name in enumerate(
-            course_names
-        ):
-
-            course_name = course_name.strip()
-
+        for index, raw_name in enumerate(course_names):
+            course_name = (raw_name or "").strip()
             if not course_name:
                 continue
 
-            priority = ""
-
-            reason = ""
-
-            note = ""
-
-            if index < len(priorities):
-                priority = priorities[index].strip()
-
-            if index < len(reasons):
-                reason = reasons[index].strip()
-
-            if index < len(notes):
-                note = notes[index].strip()
+            priority = priorities[index].strip() if index < len(priorities) else ""
+            reason = reasons[index].strip() if index < len(reasons) else ""
+            note = notes[index].strip() if index < len(notes) else ""
 
             q(
                 """
                 INSERT INTO training_needs(
-                    employee_id,
-                    course_name,
-                    priority,
-                    reason,
-                    notes,
-                    status,
-                    created_at
+                    employee_id, course_name, priority, reason,
+                    notes, status, created_at
                 )
-                VALUES(
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?
-                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    employee_id,
-                    course_name,
-                    priority,
-                    reason,
-                    note,
-                    "جديد",
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
+                    employee_id, course_name, priority, reason,
+                    note, "جديد", datetime.now().strftime("%Y-%m-%d %H:%M")
                 ),
                 commit=True
             )
             saved_count += 1
 
-    if saved_count > 0:
-        flash("تم إرسال استبانة الاحتياج التدريبي بنجاح")
-    else:
-        flash("يرجى اختيار دورة تدريبية واحدة على الأقل")
+        if saved_count:
+            flash("تم إرسال استبانة الاحتياج التدريبي بنجاح.")
+        else:
+            flash("يرجى إدخال اسم دورة تدريبية واحدة على الأقل.")
+        return redirect(url_for("training_needs"))
 
-    return redirect(
-        request.referrer or url_for("employee_dashboard")
+    previous = q(
+        """
+        SELECT course_name, priority, reason, notes, status, created_at
+        FROM training_needs
+        WHERE employee_id=?
+        ORDER BY id DESC
+        """,
+        (employee_id,)
     )
+
+    body = f"""
+    <div class="card">
+        <h2>استبانة الاحتياج التدريبي</h2>
+        <p>الموظف: {employee['name']}</p>
+        <p>الإدارة: {employee.get('department') or ''}</p>
+        <p>يرجى تحديد الدورات والبرامج التدريبية التي تحتاجها لتطوير مهاراتك.</p>
+    </div>
+    <div class="card">
+        <form method="post" action="/training-needs" id="training-needs-form">
+            <div id="needs-rows">
+                <div class="need-row" style="border:1px solid #ddd;border-radius:10px;padding:15px;margin-bottom:12px">
+                    <label>الدورة التدريبية المطلوبة</label>
+                    <input name="course_name" required placeholder="اكتب اسم الدورة">
+                    <label>الأولوية</label>
+                    <select name="priority">
+                        <option value="عالية">عالية</option>
+                        <option value="متوسطة" selected>متوسطة</option>
+                        <option value="منخفضة">منخفضة</option>
+                    </select>
+                    <label>سبب الاحتياج التدريبي</label>
+                    <textarea name="reason" rows="3" placeholder="وضح سبب احتياجك للدورة"></textarea>
+                    <label>ملاحظات إضافية</label>
+                    <textarea name="notes" rows="2" placeholder="ملاحظات (اختياري)"></textarea>
+                </div>
+            </div>
+            <button type="button" class="btn" onclick="addNeedRow()">إضافة دورة أخرى</button>
+            <button type="submit">إرسال الاستبانة</button>
+        </form>
+    </div>
+    <script>
+    function addNeedRow() {{
+        const container = document.getElementById('needs-rows');
+        const row = document.createElement('div');
+        row.className = 'need-row';
+        row.style.cssText = 'border:1px solid #ddd;border-radius:10px;padding:15px;margin-bottom:12px';
+        row.innerHTML = '<label>الدورة التدريبية المطلوبة</label><input name="course_name" required placeholder="اكتب اسم الدورة"><label>الأولوية</label><select name="priority"><option value="عالية">عالية</option><option value="متوسطة" selected>متوسطة</option><option value="منخفضة">منخفضة</option></select><label>سبب الاحتياج التدريبي</label><textarea name="reason" rows="3"></textarea><label>ملاحظات إضافية</label><textarea name="notes" rows="2"></textarea><button type="button" onclick="this.parentElement.remove()">حذف هذه الدورة</button>';
+        container.appendChild(row);
+    }}
+    </script>
+    """
+
+    if previous:
+        body += """
+        <div class="card">
+            <h3>استجاباتك السابقة</h3>
+            <div style="overflow-x:auto"><table>
+            <tr><th>الدورة المطلوبة</th><th>الأولوية</th><th>الحالة</th><th>تاريخ الإرسال</th></tr>
+        """
+        for item in previous:
+            body += f"""
+            <tr>
+                <td>{item['course_name'] or ''}</td>
+                <td>{item['priority'] or ''}</td>
+                <td>{item['status'] or 'جديد'}</td>
+                <td>{item['created_at'] or ''}</td>
+            </tr>
+            """
+        body += "</table></div></div>"
+
+    body += '<div style="margin:12px 0"><a class="btn" href="/employee">العودة إلى بوابة الموظف</a></div>'
+    return page("استبانة الاحتياج التدريبي", body)
