@@ -320,6 +320,8 @@ def _send_push(subscription, payload):
         return False
 
     config = _get_vapid_config()
+    from py_vapid import Vapid
+    vapid_key = Vapid.from_pem(config["private_key"].encode("utf-8"))
 
     webpush(
         subscription_info=subscription,
@@ -327,7 +329,7 @@ def _send_push(subscription, payload):
             payload,
             ensure_ascii=False
         ),
-        vapid_private_key=config["private_key"],
+        vapid_private_key=vapid_key,
         vapid_claims={
             "sub": config["subscriber"]
         },
@@ -2991,6 +2993,8 @@ def push_test():
             }), 400
 
         config = _get_vapid_config()
+        from py_vapid import Vapid
+        vapid_key = Vapid.from_pem(config["private_key"].encode("utf-8"))
         subscription = {
             "endpoint": rows[0]["endpoint"],
             "keys": {
@@ -3006,7 +3010,7 @@ def push_test():
                 "body": "نجح الاتصال: هذه رسالة اختبار للتأكد من وصول إشعارات التطبيق.",
                 "url": "/employee"
             }, ensure_ascii=False),
-            vapid_private_key=config["private_key"],
+            vapid_private_key=vapid_key,
             vapid_claims={"sub": config["subscriber"]},
             ttl=86400
         )
