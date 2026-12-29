@@ -8063,8 +8063,26 @@ def employee_portal():
                     error
                 );
 
+                const errorName =
+                    error && error.name
+                        ? error.name
+                        : "خطأ";
+
+                const errorMessage =
+                    error && error.message
+                        ? error.message
+                        : "تعذر إنشاء اشتراك الإشعارات.";
+
+                console.error(
+                    "Push setup error details:",
+                    errorName,
+                    errorMessage,
+                    error
+                );
+
                 status.textContent =
-                    "تعذر تفعيل الإشعارات حالياً. حاول مرة أخرى.";
+                    "تعذر تفعيل الإشعارات: " +
+                    errorMessage;
             }
         }
 
