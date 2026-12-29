@@ -2995,7 +2995,8 @@ def edit_course(course_id):
     "/courses/delete/<int:course_id>",
     methods=["POST"]
 )
-@admin_requireddef delete_course(course_id):
+@admin_required
+def delete_course(course_id):
 
     course = q(
         """
