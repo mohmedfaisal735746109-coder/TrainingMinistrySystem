@@ -7975,8 +7975,6 @@ def employee_portal():
                     {scope:"/"}
                 );
 
-            await registration.update();
-
             registration =
                 await navigator.serviceWorker.ready;
 
