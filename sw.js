@@ -1,8 +1,7 @@
-const CACHE_NAME = "training-ministry-v3";
+const CACHE_NAME = "training-ministry-v4";
 
 const APP_FILES = [
   "/",
-  "/index.html",
   "/manifest.json",
   "/static/ministry_header.jpg"
 ];
