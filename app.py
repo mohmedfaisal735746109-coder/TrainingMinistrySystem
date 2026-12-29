@@ -2938,6 +2938,34 @@ def push_subscribe():
         }), 500
 
 
+@app.route("/push/test", methods=["GET"])
+@emp_required
+def push_test():
+    employee_id = session.get("employee_id")
+    try:
+        sent = _send_push_to_employee(
+            employee_id,
+            "اختبار إشعارات نظام التدريب",
+            "نجح الاتصال: هذه رسالة اختبار للتأكد من وصول إشعارات التطبيق.",
+            "/employee"
+        )
+        if sent:
+            return jsonify({
+                "ok": True,
+                "message": "تم إرسال إشعار الاختبار إلى جهازك."
+            })
+        return jsonify({
+            "ok": False,
+            "message": "لم يتم إرسال الإشعار. تحقق من اشتراك الجهاز وإعدادات VAPID في النظام."
+        }), 400
+    except Exception:
+        app.logger.exception("Push test failed")
+        return jsonify({
+            "ok": False,
+            "message": "فشل إرسال إشعار الاختبار. راجع سجلات Render."
+        }), 500
+
+
 @app.route("/push/unsubscribe", methods=["POST"])
 @emp_required
 def push_unsubscribe():
