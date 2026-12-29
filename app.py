@@ -4994,7 +4994,8 @@ def evaluations():
             </tr>
             """
     else:
-        summary += '<tr><td colspan="5">لا توجد بيانات تقييم حتى الآن.</td></tr>'    summary += "</table></div>"
+        summary += '<tr><td colspan="5">لا توجد بيانات تقييم حتى الآن.</td></tr>'
+    summary += "</table></div>"
 
     return page("تقييم الموظفين", form + table + summary)
 
