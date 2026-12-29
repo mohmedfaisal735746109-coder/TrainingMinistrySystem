@@ -202,17 +202,38 @@ def _b64url(data):
 
 
 def _get_vapid_config():
+    from py_vapid import Vapid
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
     row = q(
         "SELECT * FROM push_config WHERE id=1",
         one=True
     )
 
+    # Validate the persisted PEM before using it. Older/corrupted rows can
+    # otherwise fail inside cryptography with an ASN.1 deserialization error.
     if row:
-        return row
+        try:
+            raw_key = row["private_key"]
+            if isinstance(raw_key, bytes):
+                raw_key = raw_key.decode("utf-8")
+            loaded_key = serialization.load_pem_private_key(
+                raw_key.encode("utf-8") if isinstance(raw_key, str) else raw_key,
+                password=None
+            )
+            if not isinstance(loaded_key, ec.EllipticCurvePrivateKey):
+                raise ValueError("VAPID private key is not an EC key")
+            if loaded_key.curve.name != "secp256r1":
+                raise ValueError("VAPID private key must use P-256")
+            if row["public_key"] and row["subscriber"]:
+                return row
+        except Exception:
+            app.logger.exception(
+                "Stored VAPID private key is invalid; generating a replacement key pair."
+            )
 
-    from py_vapid import Vapid
-    from cryptography.hazmat.primitives import serialization
-
+    # Generate a matching P-256 private/public key pair and persist both.
     vapid = Vapid()
     vapid.generate_keys()
 
@@ -222,27 +243,30 @@ def _get_vapid_config():
         serialization.PublicFormat.UncompressedPoint
     )
     public_key = _b64url(public_raw)
-
     subscriber = "mailto:" + ADMIN_EMAIL
 
-    q(
-        """
-        INSERT INTO push_config(
-            id,
-            private_key,
-            public_key,
-            subscriber
+    if row:
+        q(
+            """
+            UPDATE push_config
+            SET private_key=?, public_key=?, subscriber=?
+            WHERE id=1
+            """,
+            (private_key, public_key, subscriber),
+            commit=True
         )
-        VALUES(1, ?, ?, ?)
-        ON CONFLICT(id) DO NOTHING
-        """,
-        (
-            private_key,
-            public_key,
-            subscriber
-        ),
-        commit=True
-    )
+    else:
+        q(
+            """
+            INSERT INTO push_config(
+                id, private_key, public_key, subscriber
+            )
+            VALUES(1, ?, ?, ?)
+            ON CONFLICT(id) DO NOTHING
+            """,
+            (private_key, public_key, subscriber),
+            commit=True
+        )
 
     return q(
         "SELECT * FROM push_config WHERE id=1",
@@ -8077,17 +8101,43 @@ def employee_portal():
                 );
             }
 
+            const expectedApplicationKey =
+                urlBase64ToUint8Array(keyData.public_key);
+
             let subscription =
                 await registration.pushManager.getSubscription();
+
+            // If the server repaired/regenerated its VAPID key, replace the
+            // browser subscription so both sides use the same public key.
+            if (subscription) {
+                const existingKey =
+                    subscription.options &&
+                    subscription.options.applicationServerKey;
+
+                const existingBytes = existingKey
+                    ? new Uint8Array(existingKey)
+                    : new Uint8Array();
+
+                const expectedBytes =
+                    new Uint8Array(expectedApplicationKey);
+
+                const sameKey =
+                    existingBytes.length === expectedBytes.length &&
+                    existingBytes.every(
+                        (value, index) => value === expectedBytes[index]
+                    );
+
+                if (!sameKey) {
+                    await subscription.unsubscribe();
+                    subscription = null;
+                }
+            }
 
             if (!subscription) {
                 subscription =
                     await registration.pushManager.subscribe({
                         userVisibleOnly: true,
-                        applicationServerKey:
-                            urlBase64ToUint8Array(
-                                keyData.public_key
-                            )
+                        applicationServerKey: expectedApplicationKey
                     });
             }
 
