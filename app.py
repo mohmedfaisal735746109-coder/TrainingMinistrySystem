@@ -734,6 +734,21 @@ def init_db():
             """
         )
 
+        # ترقية قواعد البيانات السابقة التي لا تحتوي على updated_at
+        cursor.execute(
+            """
+            ALTER TABLE push_subscriptions
+            ADD COLUMN IF NOT EXISTS updated_at TEXT
+            """
+        )
+        cursor.execute(
+            """
+            UPDATE push_subscriptions
+            SET updated_at = created_at
+            WHERE updated_at IS NULL
+            """
+        )
+
         # مفاتيح VAPID الخاصة بإرسال الإشعارات
         cursor.execute(
             """
