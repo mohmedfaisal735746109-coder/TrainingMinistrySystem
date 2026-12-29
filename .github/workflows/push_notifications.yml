@@ -1,0 +1,15 @@
+name: Free course push notifications
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  send-notifications:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger scheduled course notifications
+        run: |
+          curl --fail --silent --show-error --max-time 60 \
+            "https://training-ministry-system.onrender.com/tasks/send-course-notifications?key=${{ secrets.PUSH_CRON_SECRET }}"
