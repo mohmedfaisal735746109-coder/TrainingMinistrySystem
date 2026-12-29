@@ -1,5 +1,7 @@
 import os
 from io import BytesIO
+import base64
+import json
 from datetime import datetime, date
 from functools import wraps
 
@@ -54,6 +56,12 @@ try:
 except Exception:
     psycopg2 = None
     RealDictCursor = None
+
+try:
+    from pywebpush import webpush, WebPushException
+except Exception:
+    webpush = None
+    WebPushException = Exception
 
 
 # ============================================================
@@ -181,6 +189,323 @@ def q(sql, params=(), one=False, commit=False):
             cursor.close()
 
         connection.close()
+
+
+# ============================================================
+# إشعارات الهاتف عبر Web Push
+# ============================================================
+
+def _b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _get_vapid_config():
+    row = q(
+        "SELECT * FROM push_config WHERE id=1",
+        one=True
+    )
+
+    if row:
+        return row
+
+    from py_vapid import Vapid
+    from cryptography.hazmat.primitives import serialization
+
+    vapid = Vapid()
+    vapid.generate_keys()
+
+    private_key = vapid.private_pem().decode("utf-8")
+    public_raw = vapid.public_key.public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint
+    )
+    public_key = _b64url(public_raw)
+
+    subscriber = "mailto:" + ADMIN_EMAIL
+
+    q(
+        """
+        INSERT INTO push_config(
+            id,
+            private_key,
+            public_key,
+            subscriber
+        )
+        VALUES(1, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING
+        """,
+        (
+            private_key,
+            public_key,
+            subscriber
+        ),
+        commit=True
+    )
+
+    return q(
+        "SELECT * FROM push_config WHERE id=1",
+        one=True
+    )
+
+
+def _record_push_sent(employee_id, event_key):
+    if not event_key:
+        return True
+
+    existing = q(
+        """
+        SELECT id
+        FROM push_notification_log
+        WHERE employee_id=? AND event_key=?
+        """,
+        (
+            employee_id,
+            event_key
+        ),
+        one=True
+    )
+
+    if existing:
+        return False
+
+    q(
+        """
+        INSERT INTO push_notification_log(
+            employee_id,
+            event_key,
+            sent_at
+        )
+        VALUES(?, ?, ?)
+        ON CONFLICT(employee_id, event_key) DO NOTHING
+        """,
+        (
+            employee_id,
+            event_key,
+            datetime.now().strftime("%Y-%m-%d %H:%M")
+        ),
+        commit=True
+    )
+
+    return True
+
+
+def _send_push(subscription, payload):
+    if webpush is None:
+        return False
+
+    config = _get_vapid_config()
+
+    webpush(
+        subscription_info=subscription,
+        data=json.dumps(
+            payload,
+            ensure_ascii=False
+        ),
+        vapid_private_key=config["private_key"],
+        vapid_claims={
+            "sub": config["subscriber"]
+        },
+        ttl=86400
+    )
+
+    return True
+
+
+def _send_push_to_employee(
+    employee_id,
+    title,
+    body,
+    url="/employee",
+    event_key=None
+):
+    rows = q(
+        """
+        SELECT *
+        FROM push_subscriptions
+        WHERE employee_id=? AND active=TRUE
+        ORDER BY id
+        """,
+        (employee_id,)
+    )
+
+    sent = 0
+
+    for row in rows:
+        subscription = {
+            "endpoint": row["endpoint"],
+            "keys": {
+                "p256dh": row["p256dh"],
+                "auth": row["auth"]
+            }
+        }
+
+        log_key = (
+            f"{event_key}:subscription:{row['id']}"
+            if event_key
+            else None
+        )
+
+        if log_key and not _record_push_sent(
+            employee_id,
+            log_key
+        ):
+            continue
+
+        try:
+            _send_push(
+                subscription,
+                {
+                    "title": title,
+                    "body": body,
+                    "url": url
+                }
+            )
+            sent += 1
+
+        except WebPushException as error:
+            status_code = getattr(
+                error,
+                "status_code",
+                None
+            )
+
+            if status_code in (404, 410):
+                q(
+                    """
+                    DELETE FROM push_subscriptions
+                    WHERE id=?
+                    """,
+                    (row["id"],),
+                    commit=True
+                )
+            else:
+                print(
+                    "Push notification error:",
+                    repr(error)
+                )
+
+        except Exception as error:
+            print(
+                "Push notification error:",
+                repr(error)
+            )
+
+    return sent
+
+
+def _send_push_to_all(
+    title,
+    body,
+    url="/employee",
+    event_key=None
+):
+    rows = q(
+        """
+        SELECT DISTINCT employee_id
+        FROM push_subscriptions
+        WHERE active=TRUE
+        """
+    )
+
+    sent = 0
+
+    for row in rows:
+        sent += _send_push_to_employee(
+            row["employee_id"],
+            title,
+            body,
+            url,
+            event_key
+        )
+
+    return sent
+
+
+def send_scheduled_course_notifications():
+    """
+    يرسل تذكير اليوم السابق وتذكير بداية الدورة
+    للموظفين الذين تمت الموافقة على تسجيلهم.
+    """
+    ensure_database()
+
+    today = date.today()
+    tomorrow = today.fromordinal(
+        today.toordinal() + 1
+    )
+
+    courses = q(
+        """
+        SELECT *
+        FROM courses
+        WHERE start_date IS NOT NULL
+          AND start_date <> ''
+        """
+    )
+
+    sent = 0
+
+    for course in courses:
+        start_date = _parse_course_date(
+            course["start_date"]
+        )
+
+        if not start_date:
+            continue
+
+        if start_date not in (
+            today,
+            tomorrow
+        ):
+            continue
+
+        registrations = q(
+            """
+            SELECT employee_id
+            FROM course_registrations
+            WHERE course_id=?
+              AND status='approved'
+            """,
+            (course["id"],)
+        )
+
+        for registration in registrations:
+            employee_id = registration[
+                "employee_id"
+            ]
+
+            if start_date == tomorrow:
+                title = "⏰ تذكير بموعد الدورة"
+                body = (
+                    f"الدورة التي سجلت بها "
+                    f"«{course['title']}» ستبدأ غداً "
+                    f"بتاريخ {course['start_date']}. "
+                    f"هل أنت مستعد للحضور؟"
+                )
+                event_key = (
+                    f"course:{course['id']}:tomorrow"
+                )
+
+            else:
+                title = "📚 موعد بداية الدورة"
+                body = (
+                    f"ستبدأ اليوم دورتك التدريبية "
+                    f"«{course['title']}» "
+                    f"بتاريخ {course['start_date']}. "
+                    f"نتمنى لك حضوراً موفقاً."
+                )
+                event_key = (
+                    f"course:{course['id']}:today"
+                )
+
+            sent += _send_push_to_employee(
+                employee_id,
+                title,
+                body,
+                "/employee/evaluations",
+                event_key
+            )
+
+    return sent
 
 
 # ============================================================
@@ -338,6 +663,47 @@ def init_db():
                 title TEXT NOT NULL,
                 body TEXT NOT NULL,
                 created_at TEXT NOT NULL
+            )
+            """
+        )
+
+        # اشتراكات إشعارات الهاتف لكل موظف/جهاز
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS push_subscriptions(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                endpoint TEXT NOT NULL UNIQUE,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                active BOOLEAN NOT NULL DEFAULT TRUE
+            )
+            """
+        )
+
+        # مفاتيح VAPID الخاصة بإرسال الإشعارات
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS push_config(
+                id INTEGER PRIMARY KEY,
+                private_key TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                subscriber TEXT NOT NULL
+            )
+            """
+        )
+
+        # منع إرسال نفس التذكير أكثر من مرة لنفس الموظف
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS push_notification_log(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                event_key TEXT NOT NULL,
+                sent_at TEXT NOT NULL,
+                UNIQUE(employee_id, event_key)
             )
             """
         )
@@ -2419,6 +2785,122 @@ def delete_employee(employee_id):
 
 
 # ============================================================
+# إشعارات الهاتف
+# ============================================================
+
+@app.route("/push/public-key")
+@emp_required
+def push_public_key():
+    config = _get_vapid_config()
+
+    return jsonify({
+        "public_key": config["public_key"]
+    })
+
+
+@app.route("/push/subscribe", methods=["POST"])
+@emp_required
+def push_subscribe():
+    payload = request.get_json(
+        silent=True
+    ) or {}
+
+    endpoint = str(
+        payload.get("endpoint", "")
+    ).strip()
+
+    keys = payload.get("keys") or {}
+
+    p256dh = str(
+        keys.get("p256dh", "")
+    ).strip()
+
+    auth = str(
+        keys.get("auth", "")
+    ).strip()
+
+    if not endpoint or not p256dh or not auth:
+        return jsonify({
+            "ok": False,
+            "message": "بيانات الاشتراك غير مكتملة."
+        }), 400
+
+    now = datetime.now().strftime(
+        "%Y-%m-%d %H:%M"
+    )
+
+    q(
+        """
+        INSERT INTO push_subscriptions(
+            employee_id,
+            endpoint,
+            p256dh,
+            auth,
+            created_at,
+            updated_at,
+            active
+        )
+        VALUES(?, ?, ?, ?, ?, ?, TRUE)
+        ON CONFLICT(endpoint)
+        DO UPDATE SET
+            employee_id=EXCLUDED.employee_id,
+            p256dh=EXCLUDED.p256dh,
+            auth=EXCLUDED.auth,
+            updated_at=EXCLUDED.updated_at,
+            active=TRUE
+        """,
+        (
+            session.get("employee_id"),
+            endpoint,
+            p256dh,
+            auth,
+            now,
+            now
+        ),
+        commit=True
+    )
+
+    return jsonify({
+        "ok": True
+    })
+
+
+@app.route("/push/unsubscribe", methods=["POST"])
+@emp_required
+def push_unsubscribe():
+    payload = request.get_json(
+        silent=True
+    ) or {}
+
+    endpoint = str(
+        payload.get("endpoint", "")
+    ).strip()
+
+    if endpoint:
+        q(
+            """
+            UPDATE push_subscriptions
+            SET active=FALSE,
+                updated_at=?
+            WHERE endpoint=?
+              AND employee_id=?
+            """,
+            (
+                datetime.now().strftime(
+                    "%Y-%m-%d %H:%M"
+                ),
+                endpoint,
+                session.get("employee_id")
+            ),
+            commit=True
+        )
+
+    return jsonify({
+        "ok": True
+    })
+
+
+# ============================================================
 # إدارة الدورات
 # ============================================================
 
@@ -2542,6 +3024,29 @@ def courses():
                 ),
                 commit=True
             )
+
+            new_course = q(
+                """
+                SELECT id
+                FROM courses
+                WHERE title=? AND start_date=?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (
+                    title,
+                    start_date
+                ),
+                one=True
+            )
+
+            if new_course:
+                _send_push_to_all(
+                    "📚 دورة تدريبية جديدة",
+                    notification_body,
+                    "/employee#available-courses",
+                    f"course:{new_course['id']}"
+                )
 
             flash(
                 "تمت إضافة الدورة وإشعار الموظفين بوجود دورة تدريبية جديدة."
@@ -5183,6 +5688,13 @@ def messages():
                 commit=True
             )
 
+            _send_push_to_all(
+                "📢 تعميم جديد",
+                body,
+                "/employee",
+                f"message:{title}:{created_at}"
+            )
+
             flash(
                 "تم نشر التعميم وإرسال إشعار للموظفين"
             )
@@ -7260,8 +7772,208 @@ def employee_portal():
     </div>
     """
 
+    push_setup_html = """
+    <div
+        id="pushSetup"
+        class="card"
+        style="
+            border-right:6px solid #16734a;
+            background:#f3faf6;
+        "
+    >
+        <h3>🔔 إشعارات التطبيق</h3>
+        <p>
+            فعّل إشعارات التطبيق ليصلك تنبيه عند نزول دورة جديدة،
+            أو تعميم جديد، أو قرب موعد الدورة المسجل بها.
+        </p>
+
+        <button
+            id="enablePushBtn"
+            type="button"
+            style="
+                background:#16734a;
+                color:#fff;
+                border:0;
+                border-radius:10px;
+                padding:12px 18px;
+                font-weight:bold;
+                cursor:pointer;
+            "
+        >
+            🔔 تفعيل إشعارات التطبيق
+        </button>
+
+        <div
+            id="pushSetupStatus"
+            style="margin-top:8px;font-size:14px;"
+        ></div>
+    </div>
+
+    <script>
+    (function(){
+
+        const box = document.getElementById("pushSetup");
+        const button = document.getElementById("enablePushBtn");
+        const status = document.getElementById("pushSetupStatus");
+
+        if (!box || !button) {
+            return;
+        }
+
+        function urlBase64ToUint8Array(base64String) {
+            const padding = "=".repeat(
+                (4 - base64String.length % 4) % 4
+            );
+
+            const base64 = (
+                base64String +
+                padding
+            )
+                .replace(/-/g, "+")
+                .replace(/_/g, "/");
+
+            const rawData = window.atob(base64);
+
+            return Uint8Array.from(
+                [...rawData].map(
+                    char => char.charCodeAt(0)
+                )
+            );
+        }
+
+        async function subscribePush() {
+
+            if (
+                !("serviceWorker" in navigator) ||
+                !("PushManager" in window) ||
+                !("Notification" in window)
+            ) {
+                status.textContent =
+                    "هذا المتصفح لا يدعم إشعارات التطبيق.";
+                return;
+            }
+
+            const registration =
+                await navigator.serviceWorker.ready;
+
+            const keyResponse =
+                await fetch("/push/public-key");
+
+            const keyData =
+                await keyResponse.json();
+
+            let subscription =
+                await registration.pushManager.getSubscription();
+
+            if (!subscription) {
+                subscription =
+                    await registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey:
+                            urlBase64ToUint8Array(
+                                keyData.public_key
+                            )
+                    });
+            }
+
+            await fetch(
+                "/push/subscribe",
+                {
+                    method:"POST",
+                    headers:{
+                        "Content-Type":
+                            "application/json"
+                    },
+                    body:JSON.stringify(
+                        subscription
+                    )
+                }
+            );
+
+            box.style.display = "none";
+        }
+
+        async function enablePush() {
+
+            try {
+
+                const permission =
+                    await Notification.requestPermission();
+
+                if (permission !== "granted") {
+
+                    status.textContent =
+                        "لم يتم تفعيل الإشعارات. يمكنك السماح بها من إعدادات المتصفح.";
+
+                    return;
+                }
+
+                await subscribePush();
+
+            } catch (error) {
+
+                console.error(
+                    "Push setup error:",
+                    error
+                );
+
+                status.textContent =
+                    "تعذر تفعيل الإشعارات حالياً. حاول مرة أخرى.";
+            }
+        }
+
+        button.addEventListener(
+            "click",
+            enablePush
+        );
+
+        if (
+            "Notification" in window &&
+            Notification.permission === "granted"
+        ) {
+            subscribePush().catch(
+                error => console.error(
+                    "Push subscription error:",
+                    error
+                )
+            );
+        }
+
+        if (
+            "permissions" in navigator &&
+            navigator.permissions.query
+        ) {
+            navigator.permissions.query({
+                name:"notifications"
+            }).then(
+                permissionStatus => {
+                    permissionStatus.onchange =
+                        function(){
+                            if (
+                                Notification.permission ===
+                                "granted"
+                            ) {
+                                subscribePush().catch(
+                                    error => console.error(
+                                        "Push subscription error:",
+                                        error
+                                    )
+                                );
+                            }
+                        };
+                }
+            ).catch(
+                () => {}
+            );
+        }
+
+    })();
+    </script>
+    """
+
     body = (
         profile
+        + push_setup_html
         + "<h3>🔔 تنبيهات الدورات التدريبية</h3>"
         + notifications_html
         + courses_html
