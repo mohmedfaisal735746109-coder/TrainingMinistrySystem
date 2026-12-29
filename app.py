@@ -5694,12 +5694,28 @@ def messages():
                 commit=True
             )
 
-            _send_push_to_all(
-                "📢 تعميم جديد",
-                body,
-                "/employee",
-                f"message:{title}:{created_at}"
+            new_message = q(
+                """
+                SELECT id
+                FROM messages
+                WHERE title=? AND created_at=?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (
+                    title,
+                    created_at
+                ),
+                one=True
             )
+
+            if new_message:
+                _send_push_to_all(
+                    "📢 تعميم جديد",
+                    body,
+                    "/employee",
+                    f"message:{new_message['id']}"
+                )
 
             flash(
                 "تم نشر التعميم وإرسال إشعار للموظفين"
