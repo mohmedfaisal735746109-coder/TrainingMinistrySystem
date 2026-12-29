@@ -513,6 +513,42 @@ def send_scheduled_course_notifications():
     return sent
 
 
+
+# ============================================================
+# تشغيل تذكيرات الدورات من خدمة مجانية خارجية
+# ============================================================
+
+@app.route("/tasks/send-course-notifications")
+def scheduled_course_notifications_task():
+
+    cron_secret = os.environ.get("PUSH_CRON_SECRET", "").strip()
+    request_secret = request.args.get("key", "").strip()
+
+    if not cron_secret or request_secret != cron_secret:
+        return jsonify({
+            "ok": False,
+            "message": "غير مصرح."
+        }), 403
+
+    try:
+        sent = send_scheduled_course_notifications()
+
+        return jsonify({
+            "ok": True,
+            "sent": sent
+        })
+
+    except Exception as error:
+        print(
+            "Scheduled push notification error:",
+            repr(error)
+        )
+
+        return jsonify({
+            "ok": False,
+            "message": "تعذر تنفيذ التذكيرات حالياً."
+        }), 500
+
 # ============================================================
 # تهيئة قاعدة البيانات
 # ============================================================
