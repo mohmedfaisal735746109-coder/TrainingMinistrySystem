@@ -25,5 +25,4 @@ jobs:
       - name: Send scheduled notifications
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SECRET_KEY: ${{ secrets.SECRET_KEY }}
         run: python notify_scheduler.py
