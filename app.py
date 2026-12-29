@@ -248,11 +248,11 @@ def _get_vapid_config():
     )
 
 
-def _record_push_sent(employee_id, event_key):
+def _push_log_exists(employee_id, event_key):
     if not event_key:
-        return True
+        return False
 
-    existing = q(
+    return q(
         """
         SELECT id
         FROM push_notification_log
@@ -263,10 +263,12 @@ def _record_push_sent(employee_id, event_key):
             event_key
         ),
         one=True
-    )
+    ) is not None
 
-    if existing:
-        return False
+
+def _record_push_sent(employee_id, event_key):
+    if not event_key:
+        return
 
     q(
         """
@@ -285,8 +287,6 @@ def _record_push_sent(employee_id, event_key):
         ),
         commit=True
     )
-
-    return True
 
 
 def _send_push(subscription, payload):
@@ -345,7 +345,7 @@ def _send_push_to_employee(
             else None
         )
 
-        if log_key and not _record_push_sent(
+        if log_key and _push_log_exists(
             employee_id,
             log_key
         ):
@@ -360,6 +360,12 @@ def _send_push_to_employee(
                     "url": url
                 }
             )
+
+            _record_push_sent(
+                employee_id,
+                log_key
+            )
+
             sent += 1
 
         except WebPushException as error:
