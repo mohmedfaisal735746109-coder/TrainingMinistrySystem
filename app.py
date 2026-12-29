@@ -6090,6 +6090,16 @@ def employee_messages_admin():
             flash("يرجى إدخال الرد بشكل صحيح")
         else:
             replied_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+            target_message = q(
+                """
+                SELECT employee_id, subject
+                FROM employee_messages
+                WHERE id=?
+                """,
+                (int(message_id),),
+                one=True
+            )
+
             q(
                 """
                 UPDATE employee_messages
@@ -6099,7 +6109,17 @@ def employee_messages_admin():
                 (reply, replied_at, int(message_id)),
                 commit=True
             )
-            flash("تم إرسال الرد إلى الموظف")
+
+            if target_message:
+                _send_push_to_employee(
+                    target_message["employee_id"],
+                    "📩 رد جديد من مدير النظام",
+                    f'تم الرد على رسالتك: {target_message["subject"]}',
+                    "/employee/messages",
+                    f"employee-message-reply:{message_id}:{replied_at}"
+                )
+
+            flash("تم إرسال الرد إلى الموظف وإشعاره")
 
     rows = q(
         """
