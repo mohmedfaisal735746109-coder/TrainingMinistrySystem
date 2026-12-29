@@ -1,16 +1,8 @@
 const CACHE_NAME = "training-ministry-v4";
 
-const APP_FILES = [
-  "/",
-  "/manifest.json",
-  "/static/ministry_header.jpg"
-];
-
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES))
-  );
-  self.skipWaiting();
+  // لا نحمّل ملفات مسبقاً أثناء التثبيت حتى لا يتعطل تسجيل Service Worker
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", event => {
