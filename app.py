@@ -409,7 +409,6 @@ def _send_push_to_all(
         """
         SELECT DISTINCT employee_id
         FROM push_subscriptions
-        WHERE active=TRUE
         """
     )
 
