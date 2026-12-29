@@ -2865,68 +2865,62 @@ def push_public_key():
 
 
 @app.route("/push/subscribe", methods=["POST"])
-@emp_required
 def push_subscribe():
-    payload = request.get_json(
-        silent=True
-    ) or {}
-
-    endpoint = str(
-        payload.get("endpoint", "")
-    ).strip()
-
-    keys = payload.get("keys") or {}
-
-    p256dh = str(
-        keys.get("p256dh", "")
-    ).strip()
-
-    auth = str(
-        keys.get("auth", "")
-    ).strip()
-
-    if not endpoint or not p256dh or not auth:
+    # Return JSON for API calls instead of redirecting fetch() to the login page.
+    if session.get("role") != "employee" or not session.get("employee_id"):
         return jsonify({
             "ok": False,
-            "message": "بيانات الاشتراك غير مكتملة."
-        }), 400
+            "message": "انتهت جلسة الموظف. سجّل الدخول مجدداً ثم فعّل الإشعارات."
+        }), 401
 
-    now = datetime.now().strftime(
-        "%Y-%m-%d %H:%M"
-    )
+    try:
+        payload = request.get_json(silent=True) or {}
 
-    q(
-        """
-        INSERT INTO push_subscriptions(
-            employee_id,
-            endpoint,
-            p256dh,
-            auth,
-            created_at,
-            updated_at
+        endpoint = str(payload.get("endpoint", "")).strip()
+        keys = payload.get("keys") or {}
+        p256dh = str(keys.get("p256dh", "")).strip()
+        auth = str(keys.get("auth", "")).strip()
+
+        if not endpoint or not p256dh or not auth:
+            return jsonify({
+                "ok": False,
+                "message": "بيانات الاشتراك غير مكتملة من المتصفح."
+            }), 400
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+        q(
+            """
+            INSERT INTO push_subscriptions(
+                employee_id, endpoint, p256dh, auth, created_at, updated_at
+            )
+            VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(endpoint)
+            DO UPDATE SET
+                employee_id=EXCLUDED.employee_id,
+                p256dh=EXCLUDED.p256dh,
+                auth=EXCLUDED.auth,
+                updated_at=EXCLUDED.updated_at
+            """,
+            (
+                session.get("employee_id"),
+                endpoint,
+                p256dh,
+                auth,
+                now,
+                now
+            ),
+            commit=True
         )
-        VALUES(?, ?, ?, ?, ?, ?)
-        ON CONFLICT(endpoint)
-        DO UPDATE SET
-            employee_id=EXCLUDED.employee_id,
-            p256dh=EXCLUDED.p256dh,
-            auth=EXCLUDED.auth,
-            updated_at=EXCLUDED.updated_at
-        """,
-        (
-            session.get("employee_id"),
-            endpoint,
-            p256dh,
-            auth,
-            now,
-            now
-        ),
-        commit=True
-    )
 
-    return jsonify({
-        "ok": True
-    })
+        return jsonify({"ok": True})
+
+    except Exception as error:
+        app.logger.exception("Failed to save push subscription")
+        return jsonify({
+            "ok": False,
+            "message": "تعذر حفظ الاشتراك في قاعدة البيانات: " + str(error)[:300]
+        }), 500
 
 
 @app.route("/push/unsubscribe", methods=["POST"])
