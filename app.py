@@ -7948,32 +7948,41 @@ def employee_portal():
             ) {
                 status.textContent =
                     "هذا المتصفح لا يدعم إشعارات التطبيق.";
-                return;
+                return false;
             }
 
-            let registration;
+            status.textContent = "جارٍ تفعيل إشعارات التطبيق...";
 
-            const existingRegistration =
-                await navigator.serviceWorker.getRegistration("/");
+            let registration =
+                await navigator.serviceWorker.register(
+                    "/sw.js",
+                    {scope:"/"}
+                );
 
-            if (existingRegistration) {
-                registration = existingRegistration;
-            } else {
-                registration =
-                    await navigator.serviceWorker.register(
-                        "/sw.js",
-                        {scope:"/"}
-                    );
-            }
+            await registration.update();
 
             registration =
                 await navigator.serviceWorker.ready;
 
             const keyResponse =
-                await fetch("/push/public-key");
+                await fetch("/push/public-key", {
+                    cache: "no-store"
+                });
+
+            if (!keyResponse.ok) {
+                throw new Error(
+                    "تعذر الحصول على مفتاح الإشعارات."
+                );
+            }
 
             const keyData =
                 await keyResponse.json();
+
+            if (!keyData.public_key) {
+                throw new Error(
+                    "مفتاح الإشعارات غير موجود."
+                );
+            }
 
             let subscription =
                 await registration.pushManager.getSubscription();
@@ -7989,21 +7998,45 @@ def employee_portal():
                     });
             }
 
-            await fetch(
-                "/push/subscribe",
-                {
-                    method:"POST",
-                    headers:{
-                        "Content-Type":
-                            "application/json"
-                    },
-                    body:JSON.stringify(
-                        subscription
-                    )
-                }
-            );
+            const saveResponse =
+                await fetch(
+                    "/push/subscribe",
+                    {
+                        method:"POST",
+                        headers:{
+                            "Content-Type":
+                                "application/json"
+                        },
+                        body:JSON.stringify(
+                            subscription
+                        )
+                    }
+                );
 
-            box.style.display = "none";
+            const saveData =
+                await saveResponse.json().catch(
+                    () => ({})
+                );
+
+            if (
+                !saveResponse.ok ||
+                !saveData.ok
+            ) {
+                throw new Error(
+                    saveData.message ||
+                    "تعذر حفظ اشتراك الإشعارات."
+                );
+            }
+
+            status.textContent =
+                "تم تفعيل إشعارات التطبيق بنجاح ✅";
+
+            button.textContent =
+                "🔔 الإشعارات مفعّلة";
+
+            button.disabled = true;
+
+            return true;
         }
 
         async function enablePush() {
