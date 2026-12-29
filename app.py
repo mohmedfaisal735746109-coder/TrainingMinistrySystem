@@ -14,6 +14,7 @@ from flask import (
     session,
     flash,
     jsonify,
+    Response,
     send_from_directory,
     send_file
 )
@@ -2033,10 +2034,25 @@ def manifest():
 
 @app.route("/sw.js")
 def service_worker():
+    sw_path = os.path.join(BASE_DIR, "sw.js")
 
-    return send_from_directory(
-        BASE_DIR,
-        "sw.js"
+    try:
+        with open(sw_path, "r", encoding="utf-8") as sw_file:
+            sw_content = sw_file.read()
+    except Exception as error:
+        app.logger.exception("Failed to load service worker: %s", error)
+        return Response(
+            "Service Worker not found.",
+            status=404,
+            mimetype="text/plain"
+        )
+
+    return Response(
+        sw_content,
+        mimetype="application/javascript",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"
+        }
     )
 
 
