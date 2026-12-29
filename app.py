@@ -689,6 +689,14 @@ def init_db():
             """
         )
 
+        # ترقية جدول اشتراكات الإشعارات القديم إذا كان موجوداً قبل إضافة عمود active
+        cursor.execute(
+            """
+            ALTER TABLE push_subscriptions
+            ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE
+            """
+        )
+
         # مفاتيح VAPID الخاصة بإرسال الإشعارات
         cursor.execute(
             """
