@@ -322,7 +322,7 @@ def _send_push_to_employee(
         """
         SELECT *
         FROM push_subscriptions
-        WHERE employee_id=? AND active=TRUE
+        WHERE employee_id=?
         ORDER BY id
         """,
         (employee_id,)
@@ -2851,17 +2851,15 @@ def push_subscribe():
             p256dh,
             auth,
             created_at,
-            updated_at,
-            active
+            updated_at
         )
-        VALUES(?, ?, ?, ?, ?, ?, TRUE)
+        VALUES(?, ?, ?, ?, ?, ?)
         ON CONFLICT(endpoint)
         DO UPDATE SET
             employee_id=EXCLUDED.employee_id,
             p256dh=EXCLUDED.p256dh,
             auth=EXCLUDED.auth,
-            updated_at=EXCLUDED.updated_at,
-            active=TRUE
+            updated_at=EXCLUDED.updated_at
         """,
         (
             session.get("employee_id"),
@@ -2893,16 +2891,11 @@ def push_unsubscribe():
     if endpoint:
         q(
             """
-            UPDATE push_subscriptions
-            SET active=FALSE,
-                updated_at=?
+            DELETE FROM push_subscriptions
             WHERE endpoint=?
               AND employee_id=?
             """,
             (
-                datetime.now().strftime(
-                    "%Y-%m-%d %H:%M"
-                ),
                 endpoint,
                 session.get("employee_id")
             ),
@@ -7922,7 +7915,22 @@ def employee_portal():
                 return;
             }
 
-            const registration =
+            let registration;
+
+            const existingRegistration =
+                await navigator.serviceWorker.getRegistration("/");
+
+            if (existingRegistration) {
+                registration = existingRegistration;
+            } else {
+                registration =
+                    await navigator.serviceWorker.register(
+                        "/sw.js",
+                        {scope:"/"}
+                    );
+            }
+
+            registration =
                 await navigator.serviceWorker.ready;
 
             const keyResponse =
