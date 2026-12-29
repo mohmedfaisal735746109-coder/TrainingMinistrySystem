@@ -2942,27 +2942,69 @@ def push_subscribe():
 @emp_required
 def push_test():
     employee_id = session.get("employee_id")
-    try:
-        sent = _send_push_to_employee(
-            employee_id,
-            "اختبار إشعارات نظام التدريب",
-            "نجح الاتصال: هذه رسالة اختبار للتأكد من وصول إشعارات التطبيق.",
-            "/employee"
-        )
-        if sent:
-            return jsonify({
-                "ok": True,
-                "message": "تم إرسال إشعار الاختبار إلى جهازك."
-            })
+
+    if webpush is None:
         return jsonify({
             "ok": False,
-            "message": "لم يتم إرسال الإشعار. تحقق من اشتراك الجهاز وإعدادات VAPID في النظام."
-        }), 400
+            "message": "مكتبة إرسال الإشعارات غير محمّلة على الخادم. تحقق من تثبيت pywebpush."
+        }), 500
+
+    try:
+        rows = q(
+            """
+            SELECT id, endpoint, p256dh, auth
+            FROM push_subscriptions
+            WHERE employee_id=?
+            ORDER BY id DESC
+            """,
+            (employee_id,)
+        )
+
+        if not rows:
+            return jsonify({
+                "ok": False,
+                "message": "لا يوجد اشتراك إشعارات محفوظ لهذا الموظف. أعد تفعيل الإشعارات من بوابة الموظف."
+            }), 400
+
+        config = _get_vapid_config()
+        subscription = {
+            "endpoint": rows[0]["endpoint"],
+            "keys": {
+                "p256dh": rows[0]["p256dh"],
+                "auth": rows[0]["auth"]
+            }
+        }
+
+        webpush(
+            subscription_info=subscription,
+            data=json.dumps({
+                "title": "اختبار إشعارات نظام التدريب",
+                "body": "نجح الاتصال: هذه رسالة اختبار للتأكد من وصول إشعارات التطبيق.",
+                "url": "/employee"
+            }, ensure_ascii=False),
+            vapid_private_key=config["private_key"],
+            vapid_claims={"sub": config["subscriber"]},
+            ttl=86400
+        )
+
+        return jsonify({
+            "ok": True,
+            "message": "تم إرسال إشعار الاختبار إلى خدمة الإشعارات."
+        })
+
+    except WebPushException as error:
+        app.logger.exception("Push test WebPushException")
+        status_code = getattr(error, "status_code", None)
+        return jsonify({
+            "ok": False,
+            "message": "رفض مزود الإشعارات الطلب. HTTP " + str(status_code or "غير معروف") + ". راجع إعدادات VAPID واشتراك الجهاز."
+        }), 502
+
     except Exception:
         app.logger.exception("Push test failed")
         return jsonify({
             "ok": False,
-            "message": "فشل إرسال إشعار الاختبار. راجع سجلات Render."
+            "message": "حدث خطأ في إعداد إرسال الإشعار. راجع سجلات Render لمعرفة التفاصيل."
         }), 500
 
 
