@@ -3929,7 +3929,7 @@ def approve_course_registration(course_id, registration_id):
 
     registration = q(
         """
-        SELECT id, status
+        SELECT id, employee_id, status
         FROM course_registrations
         WHERE id=?
         AND course_id=?
@@ -4004,6 +4004,24 @@ def approve_course_registration(course_id, registration_id):
         AND course_id=?
         """,
         (registration_id, course_id),
+        commit=True
+    )
+
+    # إنشاء التقييم القبلي والبعدي مباشرة عند اعتماد التسجيل
+    # حتى يظهر للموظف تلقائياً في بوابته دون الحاجة لزيارة صفحة التقييم أولاً.
+    q(
+        """
+        INSERT INTO training_evaluations(
+            employee_id,
+            course_id
+        )
+        VALUES(?, ?)
+        ON CONFLICT(employee_id, course_id) DO NOTHING
+        """,
+        (
+            registration["employee_id"],
+            course_id
+        ),
         commit=True
     )
 
@@ -7554,13 +7572,34 @@ def employee_portal():
 
             if registration_status == "approved":
 
+                # بعد اعتماد التسجيل يصبح التقييم القبلي والبعدي متاحاً للموظف تلقائياً.
+                q(
+                    """
+                    INSERT INTO training_evaluations(employee_id, course_id)
+                    VALUES(?, ?)
+                    ON CONFLICT(employee_id, course_id) DO NOTHING
+                    """,
+                    (employee_id, course["id"]),
+                    commit=True
+                )
+
                 action_html = f"""
                 <div
                     class="alert"
                     style="background:#e9f7ef;border-right:6px solid #2f6f3e;"
                 >
                     ✅ تمت الموافقة على تسجيلك في هذه الدورة.
+                    <br>
+                    📝 التقييم القبلي والبعدي متاحان لك من هنا.
                 </div>
+
+                <a
+                    class="btn"
+                    href="/employee/evaluations"
+                    style="background:#2f6f3e;"
+                >
+                    📝 فتح التقييم القبلي والبعدي
+                </a>
 
                 <form
                     method="post"
