@@ -424,6 +424,17 @@ def init_db():
             """
         )
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS direct_messages(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                sender_role TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+
         connection.commit()
 
     except Exception:
@@ -1545,6 +1556,110 @@ def employee_portal():
         body += f'<a class="card" href="{href}" style="display:block;color:#123b5d;text-decoration:none"><h3>{title}</h3><p>{description}</p><strong>فتح ←</strong></a>'
     body += '</div>'
     return page("بوابة الموظف", body)
+
+
+
+# ============================================================
+# صفحات بوابة الموظف: الدورات والتقييمات والسجل والمراسلات
+# ============================================================
+
+@app.route("/employee/courses")
+@emp_required
+def employee_courses():
+    employee_id = session.get("employee_id")
+    rows = q("""
+        SELECT c.*, cr.status AS registration_status
+        FROM courses c
+        LEFT JOIN course_registrations cr
+          ON cr.course_id=c.id AND cr.employee_id=?
+        ORDER BY c.id DESC
+    """, (employee_id,))
+    body = "<div class='card'><h2>الدورات المتوفرة</h2></div>"
+    if not rows:
+        body += "<div class='empty'>لا توجد دورات متوفرة حالياً.</div>"
+    for row in rows:
+        status = row["registration_status"]
+        if status == "approved":
+            action = "<div class='alert'>تمت الموافقة على تسجيلك.</div>"
+        elif status == "pending":
+            action = "<div class='alert'>طلبك قيد المراجعة لدى المدير.</div>"
+        else:
+            action = f"""<form method='post' action='/courses/register/{row["id"]}'><button type='submit'>طلب الالتحاق بالدورة</button></form>"""
+        body += f"""<div class='card'><h3>{row["title"]}</h3><p>المدرب: {row["trainer"] or "غير محدد"}<br>من: {row["start_date"] or ""} إلى: {row["end_date"] or ""}<br>المكان: {row["place"] or ""}</p>{action}</div>"""
+    return page("الدورات المتوفرة", body)
+
+
+@app.route("/employee/evaluations")
+@emp_required
+def employee_evaluations():
+    employee_id = session.get("employee_id")
+    rows = q("""
+        SELECT te.*, c.title AS course_title
+        FROM training_evaluations te
+        JOIN courses c ON c.id=te.course_id
+        WHERE te.employee_id=?
+        ORDER BY te.course_id DESC
+    """, (employee_id,))
+    manager_rows = q("""
+        SELECT v.*, c.title AS course_title
+        FROM evaluations v JOIN courses c ON c.id=v.course_id
+        WHERE v.employee_id=? ORDER BY v.id DESC
+    """, (employee_id,))
+    body = "<div class='card'><h2>تقييماتي قبل وبعد الدورات</h2></div>"
+    if rows:
+        for row in rows:
+            body += f"""<div class='card'><h3>{row["course_title"]}</h3><p>تقييم قبل الدورة: {row["pre_completed_at"] or "لم يستكمل"}</p><p>تقييم بعد الدورة: {row["post_completed_at"] or "لم يستكمل"}</p><p>تقييم المدير: {row["manager_rating"] or "لم يسجل بعد"}</p><p>{row["manager_notes"] or ""}</p></div>"""
+    if manager_rows:
+        body += "<h3>تقييم مدير النظام</h3>"
+        for row in manager_rows:
+            body += f"""<div class='card'><strong>{row["course_title"]}</strong><p>النتيجة: {row["final_score"] if row["final_score"] is not None else ""}/100 - {row["grade"] or ""}</p><p>الحضور: {row["attendance_status"] or ""}</p><p>نقاط القوة: {row["strengths"] or ""}</p><p>الملاحظات: {row["notes"] or ""}</p></div>"""
+    if not rows and not manager_rows:
+        body += "<div class='empty'>لا توجد تقييمات مسجلة لك حتى الآن.</div>"
+    return page("تقييماتي قبل وبعد الدورات", body)
+
+
+@app.route("/employee/training-record")
+@emp_required
+def employee_training_record():
+    employee_id = session.get("employee_id")
+    rows = q("""
+        SELECT c.title, c.start_date, c.end_date, cr.status, cr.registered_at
+        FROM course_registrations cr JOIN courses c ON c.id=cr.course_id
+        WHERE cr.employee_id=? ORDER BY cr.id DESC
+    """, (employee_id,))
+    body = "<div class='card'><h2>سجلي التدريبي</h2></div>"
+    if rows:
+        body += "<div style='overflow-x:auto'><table><tr><th>الدورة</th><th>تاريخ البداية</th><th>تاريخ النهاية</th><th>حالة التسجيل</th><th>تاريخ الطلب</th></tr>"
+        for row in rows:
+            body += f"""<tr><td>{row["title"]}</td><td>{row["start_date"] or ""}</td><td>{row["end_date"] or ""}</td><td>{row["status"]}</td><td>{row["registered_at"]}</td></tr>"""
+        body += "</table></div>"
+    else:
+        body += "<div class='empty'>لا يوجد سجل تدريبي حتى الآن.</div>"
+    return page("سجلي التدريبي", body)
+
+
+@app.route("/employee/messages", methods=["GET", "POST"])
+@emp_required
+def employee_messages():
+    employee_id = session.get("employee_id")
+    if request.method == "POST":
+        body = request.form.get("body", "").strip()
+        if body:
+            q("""INSERT INTO direct_messages(employee_id,sender_role,body,created_at)
+                 VALUES(?, 'employee', ?, ?)""",
+              (employee_id, body, datetime.now().strftime("%Y-%m-%d %H:%M")), commit=True)
+            flash("تم إرسال رسالتك إلى مدير النظام.")
+        else:
+            flash("اكتب نص الرسالة أولاً.")
+        return redirect(url_for("employee_messages"))
+    rows = q("""SELECT * FROM direct_messages WHERE employee_id=? ORDER BY id""", (employee_id,))
+    q("""UPDATE direct_messages SET is_read=1 WHERE employee_id=? AND sender_role='admin'""", (employee_id,), commit=True)
+    body = "<div class='card'><h2>مراسلة مدير النظام</h2><p>هذه محادثة خاصة بينك وبين مدير النظام.</p></div>"
+    for row in rows:
+        who = "أنت" if row["sender_role"] == "employee" else "مدير النظام"
+        body += f"""<div class='card'><strong>{who}</strong><p>{row["body"]}</p><small>{row["created_at"]}</small></div>"""
+    body += """<div class='form'><form method='post'><label>رسالتك إلى مدير النظام</label><textarea name='body' rows='4' required></textarea><button type='submit'>إرسال الرسالة</button></form></div>"""
+    return page("مراسلة مدير النظام", body)
 
 
 @app.route("/logout")
@@ -5174,6 +5289,35 @@ def messages():
         "التعاميم والتواصل",
         form + items
     )
+
+
+
+@app.route("/admin/direct-messages", methods=["GET", "POST"])
+@admin_required
+def admin_direct_messages():
+    if request.method == "POST":
+        employee_id = request.form.get("employee_id", "").strip()
+        body = request.form.get("body", "").strip()
+        if employee_id.isdigit() and body:
+            q("""INSERT INTO direct_messages(employee_id,sender_role,body,created_at)
+                 VALUES(?, 'admin', ?, ?)""",
+              (int(employee_id), body, datetime.now().strftime("%Y-%m-%d %H:%M")), commit=True)
+            flash("تم إرسال الرد إلى الموظف.")
+        return redirect(url_for("admin_direct_messages"))
+    employees_rows = q("""SELECT DISTINCT e.id,e.name FROM employees e
+        JOIN direct_messages d ON d.employee_id=e.id ORDER BY e.name""")
+    body = "<div class='card'><h2>مراسلات الموظفين المباشرة</h2></div>"
+    if not employees_rows:
+        body += "<div class='empty'>لا توجد رسائل واردة من الموظفين.</div>"
+    for emp in employees_rows:
+        rows = q("SELECT * FROM direct_messages WHERE employee_id=? ORDER BY id", (emp["id"],))
+        q("UPDATE direct_messages SET is_read=1 WHERE employee_id=? AND sender_role='employee'", (emp["id"],), commit=True)
+        body += f"""<div class='card'><h3>{emp["name"]}</h3>"""
+        for row in rows:
+            who = "الموظف" if row["sender_role"] == "employee" else "مدير النظام"
+            body += f"""<p><strong>{who}:</strong> {row["body"]} <small>{row["created_at"]}</small></p>"""
+        body += f"""<form method='post'><input type='hidden' name='employee_id' value='{emp["id"]}'><textarea name='body' rows='3' placeholder='اكتب ردك للموظف' required></textarea><button type='submit'>إرسال الرد</button></form></div>"""
+    return page("مراسلات الموظفين", body)
 
 
 # ============================================================
