@@ -1691,15 +1691,22 @@ def page(title, body):
                 const count = Number(data.count || 0);
                 const badge = document.getElementById("adminUnreadBadge");
 
+                const senderName = String(data.latest_sender_name || "").trim();
+
                 if(badge){
                     badge.textContent = count > 99 ? "99+" : String(count);
                     badge.style.display = count > 0 ? "inline-block" : "none";
+                    badge.title = senderName
+                        ? "رسالة جديدة من الموظف: " + senderName
+                        : "رسالة جديدة من موظف";
                 }
 
                 if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
                     try{
                         new Notification("📩 رسالة واردة من موظف",{
-                            body:"لديك رسالة جديدة من موظف. اضغط لفتح رسائل الموظفين.",
+                            body: senderName
+                                ? "من الموظف: " + senderName + " — اضغط لفتح رسائل الموظفين."
+                                : "لديك رسالة جديدة من موظف. اضغط لفتح رسائل الموظفين.",
                             icon:"/static/icon-192.png",
                             tag:"admin-direct-messages"
                         });
@@ -6232,7 +6239,28 @@ def admin_unread_direct_count():
         """,
         one=True
     )
-    return jsonify({"ok": True, "count": int(row["count"] or 0)})
+    latest = q(
+        """
+        SELECT e.name AS sender_name
+        FROM direct_messages d
+        JOIN employees e
+            ON e.id=d.employee_id
+        WHERE d.sender_role='employee'
+          AND d.read_at IS NULL
+        ORDER BY d.id DESC
+        LIMIT 1
+        """,
+        one=True
+    )
+
+    return jsonify({
+        "ok": True,
+        "count": int(row["count"] or 0),
+        "latest_sender_name": (
+            latest["sender_name"]
+            if latest else ""
+        )
+    })
 
 
 @app.route("/api/admin/direct-chat/<int:employee_id>", methods=["GET","POST"])
@@ -6353,6 +6381,44 @@ def employee_direct_chat():
             (employee_id,body,now),
             commit=True
         )
+
+        try:
+            employee = q(
+                """
+                SELECT name
+                FROM employees
+                WHERE id=?
+                """,
+                (employee_id,),
+                one=True
+            )
+
+            admin = q(
+                """
+                SELECT id
+                FROM employees
+                WHERE username=?
+                """,
+                (ADMIN_EMAIL,),
+                one=True
+            )
+
+            if admin:
+                sender_name = (
+                    employee["name"]
+                    if employee
+                    else "موظف"
+                )
+
+                _send_push_to_employee(
+                    admin["id"],
+                    "📩 رسالة واردة من موظف",
+                    f"من الموظف: {sender_name}\\n{body[:150]}",
+                    "/employee-messages",
+                    "employee-message:" + str(employee_id) + ":" + now
+                )
+        except Exception:
+            pass
 
     rows=q(
         """
