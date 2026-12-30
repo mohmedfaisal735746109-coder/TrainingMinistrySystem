@@ -6356,6 +6356,199 @@ def employee_messages():
     return page("مراسلة مدير النظام",body)
 
 
+
+@app.route("/admin/employee-chat/<int:employee_id>", methods=["GET"])
+@admin_required
+def admin_employee_chat_page(employee_id):
+
+    employee=q(
+        """
+        SELECT id,name,department,job,last_seen
+        FROM employees
+        WHERE id=?
+        """,
+        (employee_id,),
+        one=True
+    )
+
+    if not employee:
+        return page(
+            "محادثة الموظف",
+            """
+            <div class="card">
+                <h3>الموظف غير موجود</h3>
+                <a href="/employee-messages">العودة إلى رسائل الموظفين</a>
+            </div>
+            """
+        )
+
+    rows=q(
+        """
+        SELECT sender_role,body,created_at
+        FROM direct_messages
+        WHERE employee_id=?
+        ORDER BY id ASC
+        """,
+        (employee_id,)
+    )
+
+    q(
+        """
+        UPDATE direct_messages
+        SET read_at=?
+        WHERE employee_id=?
+          AND sender_role='employee'
+          AND read_at IS NULL
+        """,
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            employee_id
+        ),
+        commit=True
+    )
+
+    messages_html="".join(
+        (
+            '<div style="display:flex;justify-content:' +
+            ("flex-start" if row["sender_role"]=="admin" else "flex-end") +
+            ';margin:8px 0;">' +
+            '<div style="max-width:85%;padding:11px 14px;border-radius:14px;background:' +
+            ("#123b5d" if row["sender_role"]=="admin" else "#e9eef3") +
+            ';color:' +
+            ("#fff" if row["sender_role"]=="admin" else "#222") +
+            ';">' +
+            '<div>' + escape(str(row["body"] or "")) + '</div>' +
+            '<small style="opacity:.75;">' +
+            escape(str(row["created_at"] or "")) +
+            '</small></div></div>'
+        )
+        for row in rows
+    )
+
+    if not messages_html:
+        messages_html='<div style="text-align:center;color:#777;padding:50px 10px;">لا توجد رسائل بعد. ابدأ المحادثة.</div>'
+
+    online=_employee_is_online(employee["last_seen"])
+
+    body=f"""
+    <div class="card" style="border-right:6px solid #123b5d;">
+        <a href="/employee-messages" style="display:inline-block;margin-bottom:12px;">↩ العودة إلى رسائل الموظفين</a>
+        <h2 style="margin:6px 0;color:#123b5d;">
+            {'🟢' if online else '⚪'} {escape(str(employee["name"] or ""))}
+        </h2>
+        <div style="color:#666;">
+            {escape(str(employee["department"] or ""))}
+            {' - '+escape(str(employee["job"] or "")) if employee["job"] else ""}
+        </div>
+        <div style="color:{'#16833c' if online else '#777'};margin-top:6px;">
+            {'متصل الآن' if online else 'غير متصل'}
+        </div>
+    </div>
+
+    <div class="card">
+        <div id="directChatMessages"
+             style="min-height:300px;max-height:55vh;overflow-y:auto;background:#f6f8fa;border:1px solid #d8dee4;border-radius:12px;padding:12px;">
+            {messages_html}
+        </div>
+
+        <form id="directChatForm" style="margin-top:12px;">
+            <textarea id="directChatInput" rows="3"
+                      placeholder="اكتب رسالتك إلى {escape(str(employee["name"] or ""))}..."
+                      required></textarea>
+            <button type="submit" style="background:#123b5d;">📨 إرسال الرسالة</button>
+        </form>
+    </div>
+
+    <script>
+    (function(){{
+        const box=document.getElementById("directChatMessages");
+        const form=document.getElementById("directChatForm");
+        const input=document.getElementById("directChatInput");
+        const employeeId={employee_id};
+        let lastSignature="";
+
+        function esc(v){{
+            return String(v||"")
+                .replace(/&/g,"&amp;")
+                .replace(/</g,"&lt;")
+                .replace(/>/g,"&gt;")
+                .replace(/"/g,"&quot;")
+                .replace(/'/g,"&#039;");
+        }}
+
+        function draw(messages){{
+            const signature=JSON.stringify(messages);
+            if(signature===lastSignature) return;
+            lastSignature=signature;
+
+            box.innerHTML=messages.length
+                ?messages.map(function(m){{
+                    const mine=m.sender_role==="admin";
+                    return '<div style="display:flex;justify-content:'+
+                        (mine?"flex-start":"flex-end")+
+                        ';margin:8px 0;"><div style="max-width:85%;padding:11px 14px;border-radius:14px;background:'+
+                        (mine?"#123b5d":"#e9eef3")+
+                        ';color:'+(mine?"#fff":"#222")+
+                        ';"><div>'+esc(m.body)+
+                        '</div><small style="opacity:.75;">'+
+                        esc(m.created_at)+
+                        '</small></div></div>';
+                }}).join("")
+                :'<div style="text-align:center;color:#777;padding:50px 10px;">لا توجد رسائل بعد. ابدأ المحادثة.</div>';
+
+            box.scrollTop=box.scrollHeight;
+        }}
+
+        async function load(){{
+            try{{
+                const r=await fetch("/api/admin/direct-chat/"+employeeId,{cache:"no-store"});
+                const d=await r.json();
+                if(d.ok) draw(d.messages||[]);
+            }}catch(e){{}}
+        }}
+
+        form.addEventListener("submit",async function(event){{
+            event.preventDefault();
+            const body=input.value.trim();
+            if(!body) return;
+
+            input.disabled=true;
+
+            try{{
+                const r=await fetch("/api/admin/direct-chat/"+employeeId,{{
+                    method:"POST",
+                    headers:{{"Content-Type":"application/json"}},
+                    body:JSON.stringify({{body:body}})
+                }});
+                const d=await r.json();
+
+                if(d.ok){{
+                    input.value="";
+                    await load();
+                }}else{{
+                    alert(d.message||"تعذر إرسال الرسالة.");
+                }}
+            }}catch(e){{
+                alert("تعذر الاتصال بالخادم.");
+            }}finally{{
+                input.disabled=false;
+                input.focus();
+            }}
+        }});
+
+        box.scrollTop=box.scrollHeight;
+        load();
+        setInterval(load,3000);
+    }})();
+    </script>
+    """
+
+    return page(
+        "محادثة الموظف",
+        body
+    )
+
+
 @app.route("/employee-messages", methods=["GET"])
 @admin_required
 def employee_messages_admin():
@@ -6472,10 +6665,9 @@ def employee_messages_admin():
 
             list.innerHTML=employees.map(function(e){
                 const on=e.online;
-                return '<button type="button" class="admin-employee-item '+
+                return '<a class="admin-employee-item '+
                     (Number(selected)===Number(e.id)?"selected":"")+
-                    '" data-id="'+e.id+'" '+
-                    'onclick="window.openAdminEmployeeChat('+Number(e.id)+');">'+
+                    '" href="/admin/employee-chat/'+Number(e.id)+'">'+
                     '<span class="online-dot '+(on?"online":"")+'"></span>'+
                     '<strong style="color:#123b5d !important;font-size:18px;">'+
                     esc(e.name)+
@@ -6486,7 +6678,7 @@ def employee_messages_admin():
                     '<div style="font-size:13px;color:'+
                     (on?"#16833c":"#777")+' !important;">'+
                     (on?"● متصل الآن":"○ غير متصل")+
-                    '</div></button>';
+                    '</div></a>';
             }).join("");
         }
 
