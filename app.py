@@ -1646,6 +1646,7 @@ def page(title, body):
 
             <a href="/employee/messages">
                 ✉️ مراسلة مدير النظام
+                <span id="employeeUnreadBadge" style="display:none;background:#d93025;color:#fff;border-radius:999px;padding:3px 10px;font-size:15px;font-weight:bold;margin-right:5px;white-space:normal;">رسالة غير مقروءة</span>
             </a>
 
             <a href="/logout">
@@ -1779,6 +1780,51 @@ def page(title, body):
     {% if session.get('role') == 'employee' %}
     <script>
     (function(){
+        let lastUnread = 0;
+
+        async function checkEmployeeMessages(){
+            try{
+                const response = await fetch("/api/employee/unread-direct-count",{cache:"no-store"});
+                if(!response.ok) return;
+                const data = await response.json();
+                const count = Number(data.count || 0);
+                const badge = document.getElementById("employeeUnreadBadge");
+
+                if(badge){
+                    badge.textContent = count > 0
+                        ? "🔴 رسالة غير مقروءة من مدير النظام" + (count > 1 ? " (" + count + ")" : "")
+                        : "";
+                    badge.style.display = count > 0 ? "inline-block" : "none";
+                    badge.title = count > 0 ? "لديك رسالة غير مقروءة من مدير النظام" : "";
+                    badge.style.cursor = count > 0 ? "pointer" : "default";
+                    badge.onclick = count > 0
+                        ? function(event){
+                            if(event){
+                                event.preventDefault();
+                                event.stopPropagation();
+                            }
+                            window.location.href = "/employee/messages";
+                        }
+                        : null;
+                }
+
+                if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
+                    try{
+                        new Notification("📩 رسالة جديدة من مدير النظام",{
+                            body:"لديك رسالة غير مقروءة من مدير النظام — اضغط لفتح الرسالة.",
+                            icon:"/static/ministry_header.jpg",
+                            tag:"employee-direct-messages"
+                        });
+                    }catch(e){}
+                }
+
+                lastUnread = count;
+            }catch(e){}
+        }
+
+        checkEmployeeMessages();
+        setInterval(checkEmployeeMessages,5000);
+
         async function heartbeat(){
             try{
                 await fetch("/api/employee/heartbeat",{
@@ -6376,6 +6422,29 @@ def admin_direct_chat(employee_id):
     })
 
 
+@app.route("/api/employee/unread-direct-count", methods=["GET"])
+@emp_required
+def employee_unread_direct_count():
+    employee_id = session.get("employee_id")
+
+    row = q(
+        """
+        SELECT COUNT(*) AS count
+        FROM direct_messages
+        WHERE employee_id=?
+          AND sender_role='admin'
+          AND read_at IS NULL
+        """,
+        (employee_id,),
+        one=True
+    )
+
+    return jsonify({
+        "ok": True,
+        "count": int(row["count"] or 0)
+    })
+
+
 @app.route("/api/employee/direct-chat", methods=["GET","POST"])
 @emp_required
 def employee_direct_chat():
@@ -6435,7 +6504,6 @@ def employee_direct_chat():
                     admin["id"],
                     f"📩 رسالة واردة من: {sender_name}",
                     f"رسالة جديدة من الموظف: {sender_name}\\n{body[:150]}",
-                    "/employee-messages",
                     "/admin/employee-chat/" + str(employee_id),
                     "employee-message:" + str(employee_id) + ":" + now
                 )
