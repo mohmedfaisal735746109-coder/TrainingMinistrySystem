@@ -600,8 +600,16 @@ def init_db():
                 job TEXT,
                 phone TEXT,
                 username TEXT UNIQUE,
-                password_hash TEXT
+                password_hash TEXT,
+                last_seen TEXT
             )
+            """
+        )
+
+        cursor.execute(
+            """
+            ALTER TABLE employees
+            ADD COLUMN IF NOT EXISTS last_seen TEXT
             """
         )
 
@@ -812,6 +820,20 @@ def init_db():
                 reply TEXT,
                 replied_at TEXT,
                 created_at TEXT NOT NULL
+            )
+            """
+        )
+
+        # محادثة مباشرة بين المدير والموظف
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS direct_messages(
+                id SERIAL PRIMARY KEY,
+                employee_id INTEGER NOT NULL,
+                sender_role TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                read_at TEXT
             )
             """
         )
@@ -1645,6 +1667,28 @@ def page(title, body):
         {{ body|safe }}
 
     </main>
+
+    {% if session.get('role') == 'employee' %}
+    <script>
+    (function(){
+        async function heartbeat(){
+            try{
+                await fetch("/api/employee/heartbeat",{
+                    method:"POST",
+                    headers:{"Content-Type":"application/json"},
+                    body:"{}",
+                    cache:"no-store"
+                });
+            }catch(e){}
+        }
+        heartbeat();
+        setInterval(heartbeat,20000);
+        document.addEventListener("visibilitychange",function(){
+            if(!document.hidden){ heartbeat(); }
+        });
+    })();
+    </script>
+    {% endif %}
 
     </body>
     </html>
@@ -5976,208 +6020,578 @@ def messages():
 # مراسلة مدير النظام
 # ============================================================
 
-@app.route("/employee/messages", methods=["GET", "POST"])
+
+@app.route("/api/employee/heartbeat", methods=["POST"])
 @emp_required
-def employee_messages():
+def employee_heartbeat():
 
-    employee_id = session.get("employee_id")
+    employee_id=session.get("employee_id")
+    q(
+        """
+        UPDATE employees
+        SET last_seen=?
+        WHERE id=?
+        """,
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            employee_id
+        ),
+        commit=True
+    )
 
-    employee = q(
-        "SELECT * FROM employees WHERE id=?",
+    return jsonify({"ok":True})
+
+
+def _employee_is_online(last_seen):
+
+    if not last_seen:
+        return False
+
+    try:
+        seen=datetime.strptime(
+            str(last_seen),
+            "%Y-%m-%d %H:%M:%S"
+        )
+        return (datetime.now()-seen).total_seconds()<=60
+    except Exception:
+        return False
+
+
+@app.route("/api/admin/employee-status")
+@admin_required
+def admin_employee_status():
+
+    rows=q(
+        """
+        SELECT id,name,department,job,last_seen
+        FROM employees
+        WHERE username<>? AND username<>?
+        ORDER BY name
+        """,
+        ("admin",ADMIN_EMAIL)
+    )
+
+    return jsonify({
+        "ok":True,
+        "employees":[
+            {
+                "id":row["id"],
+                "name":row["name"],
+                "department":row["department"] or "",
+                "job":row["job"] or "",
+                "online":_employee_is_online(row["last_seen"])
+            }
+            for row in rows
+        ]
+    })
+
+
+@app.route("/api/admin/direct-chat/<int:employee_id>", methods=["GET","POST"])
+@admin_required
+def admin_direct_chat(employee_id):
+
+    employee=q(
+        """
+        SELECT id,name,department,job,last_seen
+        FROM employees
+        WHERE id=?
+        """,
         (employee_id,),
         one=True
     )
 
     if not employee:
-        session.clear()
-        return redirect(url_for("employee_login"))
+        return jsonify({"ok":False,"message":"الموظف غير موجود."}),404
 
-    if request.method == "POST":
+    if request.method=="POST":
 
-        subject = request.form.get("subject", "").strip()
-        body = request.form.get("body", "").strip()
+        data=request.get_json(silent=True) or {}
+        body=str(data.get("body","")).strip()
 
-        if not subject or not body:
-            flash("يرجى إدخال موضوع الرسالة ونصها")
-        else:
-            created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        if not body:
+            return jsonify({"ok":False,"message":"اكتب الرسالة أولاً."}),400
 
-            q(
-                """
-                INSERT INTO employee_messages(
-                    employee_id,
-                    subject,
-                    body,
-                    status,
-                    created_at
-                )
-                VALUES(?, ?, ?, 'جديدة', ?)
-                """,
-                (employee_id, subject, body, created_at),
-                commit=True
+        now=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        q(
+            """
+            INSERT INTO direct_messages(
+                employee_id,sender_role,body,created_at
             )
+            VALUES(?, 'admin', ?, ?)
+            """,
+            (employee_id,body,now),
+            commit=True
+        )
 
-            flash("تم إرسال رسالتك إلى مدير النظام بنجاح")
-            return redirect(url_for("employee_messages"))
+        _send_push_to_employee(
+            employee_id,
+            "💬 رسالة جديدة من مدير النظام",
+            body[:150],
+            "/employee/messages",
+            "direct-chat:"+str(employee_id)+":"+now
+        )
 
-    rows = q(
+    rows=q(
         """
-        SELECT *
-        FROM employee_messages
+        SELECT id,sender_role,body,created_at
+        FROM direct_messages
         WHERE employee_id=?
-        ORDER BY id DESC
+        ORDER BY id ASC
         """,
         (employee_id,)
     )
 
-    form = """
-    <div class="form">
-        <h3>✉️ مراسلة مدير النظام</h3>
-        <p>اكتب رسالتك وسيتم إرسالها مباشرة إلى مدير النظام.</p>
-        <form method="post">
-            <label>موضوع الرسالة</label>
-            <input name="subject" placeholder="موضوع الرسالة" required>
+    q(
+        """
+        UPDATE direct_messages
+        SET read_at=?
+        WHERE employee_id=?
+          AND sender_role='employee'
+          AND read_at IS NULL
+        """,
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            employee_id
+        ),
+        commit=True
+    )
 
-            <label>نص الرسالة</label>
-            <textarea name="body" rows="7" placeholder="اكتب رسالتك هنا..." required></textarea>
+    return jsonify({
+        "ok":True,
+        "employee":{
+            "id":employee["id"],
+            "name":employee["name"],
+            "department":employee["department"] or "",
+            "job":employee["job"] or "",
+            "online":_employee_is_online(employee["last_seen"])
+        },
+        "messages":[
+            {
+                "id":row["id"],
+                "sender_role":row["sender_role"],
+                "body":row["body"],
+                "created_at":row["created_at"]
+            }
+            for row in rows
+        ]
+    })
 
-            <button type="submit">📨 إرسال الرسالة</button>
+
+@app.route("/api/employee/direct-chat", methods=["GET","POST"])
+@emp_required
+def employee_direct_chat():
+
+    employee_id=session.get("employee_id")
+
+    if request.method=="POST":
+
+        data=request.get_json(silent=True) or {}
+        body=str(data.get("body","")).strip()
+
+        if not body:
+            return jsonify({"ok":False,"message":"اكتب الرسالة أولاً."}),400
+
+        now=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        q(
+            """
+            INSERT INTO direct_messages(
+                employee_id,sender_role,body,created_at
+            )
+            VALUES(?, 'employee', ?, ?)
+            """,
+            (employee_id,body,now),
+            commit=True
+        )
+
+    rows=q(
+        """
+        SELECT id,sender_role,body,created_at
+        FROM direct_messages
+        WHERE employee_id=?
+        ORDER BY id ASC
+        """,
+        (employee_id,)
+    )
+
+    q(
+        """
+        UPDATE direct_messages
+        SET read_at=?
+        WHERE employee_id=?
+          AND sender_role='admin'
+          AND read_at IS NULL
+        """,
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            employee_id
+        ),
+        commit=True
+    )
+
+    return jsonify({
+        "ok":True,
+        "messages":[
+            {
+                "id":row["id"],
+                "sender_role":row["sender_role"],
+                "body":row["body"],
+                "created_at":row["created_at"]
+            }
+            for row in rows
+        ]
+    })
+
+
+@app.route("/employee/messages", methods=["GET"])
+@emp_required
+def employee_messages():
+
+    body="""
+    <div class="card" style="border-right:6px solid #123b5d;">
+        <h3>💬 مراسلة مدير النظام</h3>
+        <p>محادثة مباشرة مع مدير النظام. يمكنك الرد وإرسال الرسائل من هنا.</p>
+    </div>
+
+    <div class="card">
+        <div id="employeeChat" style="min-height:280px;max-height:55vh;overflow-y:auto;background:#f6f8fa;border:1px solid #d8dee4;border-radius:12px;padding:12px;"></div>
+        <form id="employeeChatForm" style="margin-top:10px;">
+            <textarea id="employeeChatInput" rows="3" placeholder="اكتب رسالتك إلى مدير النظام..." required></textarea>
+            <button type="submit" style="background:#123b5d;">📨 إرسال</button>
         </form>
     </div>
+
+    <script>
+    (function(){
+        const box=document.getElementById("employeeChat");
+        const form=document.getElementById("employeeChatForm");
+        const input=document.getElementById("employeeChatInput");
+        if(!box||!form||!input){return;}
+
+        let lastCount=-1;
+
+        function esc(v){
+            return String(v||"")
+                .replace(/&/g,"&amp;")
+                .replace(/</g,"&lt;")
+                .replace(/>/g,"&gt;")
+                .replace(/"/g,"&quot;")
+                .replace(/'/g,"&#039;");
+        }
+
+        async function loadChat(){
+            try{
+                const response=await fetch(
+                    "/api/employee/direct-chat",
+                    {cache:"no-store"}
+                );
+                const data=await response.json();
+                if(!data.ok){return;}
+
+                const messages=data.messages||[];
+
+                if(messages.length!==lastCount){
+                    box.innerHTML=messages.length
+                        ?messages.map(function(m){
+                            const mine=m.sender_role==="employee";
+                            return '<div style="display:flex;justify-content:'+
+                                (mine?"flex-start":"flex-end")+
+                                ';margin:8px 0;"><div style="max-width:82%;padding:10px 13px;border-radius:14px;background:'+
+                                (mine?"#e9eef3":"#123b5d")+
+                                ';color:'+(mine?"#222":"#fff")+
+                                ';"><div>'+esc(m.body)+
+                                '</div><small style="opacity:.75;">'+
+                                esc(m.created_at)+
+                                '</small></div></div>';
+                        }).join("")
+                        :'<div class="empty">لا توجد رسائل حتى الآن.</div>';
+
+                    box.scrollTop=box.scrollHeight;
+                    lastCount=messages.length;
+                }
+            }catch(e){}
+        }
+
+        form.addEventListener("submit",async function(event){
+            event.preventDefault();
+            const body=input.value.trim();
+            if(!body){return;}
+
+            input.disabled=true;
+
+            try{
+                const response=await fetch(
+                    "/api/employee/direct-chat",
+                    {
+                        method:"POST",
+                        headers:{"Content-Type":"application/json"},
+                        body:JSON.stringify({body:body})
+                    }
+                );
+
+                const data=await response.json();
+
+                if(data.ok){
+                    input.value="";
+                    lastCount=-1;
+                    await loadChat();
+                }else{
+                    alert(data.message||"تعذر إرسال الرسالة.");
+                }
+            }catch(e){
+                alert("تعذر الاتصال بالخادم.");
+            }finally{
+                input.disabled=false;
+                input.focus();
+            }
+        });
+
+        loadChat();
+        setInterval(loadChat,3000);
+    })();
+    </script>
     """
 
-    items = "<h3>📬 رسائلي السابقة</h3>"
-
-    if rows:
-        for row in rows:
-            reply_html = ""
-            if row["reply"]:
-                reply_html = f"""
-                <div class="alert" style="background:#eaf0f5;border-right:6px solid #123b5d;margin-top:12px;">
-                    <strong>رد مدير النظام:</strong>
-                    <p>{row["reply"]}</p>
-                    <small>{row["replied_at"] or ""}</small>
-                </div>
-                """
-
-            items += f"""
-            <div class="card">
-                <h3>{row["subject"]}</h3>
-                <p>{row["body"]}</p>
-                <p><strong>الحالة:</strong> {row["status"]}</p>
-                <small>{row["created_at"]}</small>
-                {reply_html}
-            </div>
-            """
-    else:
-        items += """
-        <div class="empty">لا توجد رسائل مرسلة منك حتى الآن.</div>
-        """
-
-    return page("مراسلة مدير النظام", form + items)
+    return page("مراسلة مدير النظام",body)
 
 
-@app.route("/employee-messages", methods=["GET", "POST"])
+@app.route("/employee-messages", methods=["GET"])
 @admin_required
 def employee_messages_admin():
 
-    if request.method == "POST":
+    body="""
+    <div class="card" style="border-right:6px solid #123b5d;">
+        <h3>💬 رسائل الموظفين</h3>
+        <p>
+            جميع الموظفين يظهرون هنا.
+            <span style="color:#19a34a;font-weight:bold;">●</span>
+            الأخضر يعني أن الموظف متصل بالتطبيق.
+            يتم تحديث الحالة تلقائياً.
+        </p>
+    </div>
 
-        message_id = request.form.get("message_id", "")
-        reply = request.form.get("reply", "").strip()
-
-        if not message_id.isdigit() or not reply:
-            flash("يرجى إدخال الرد بشكل صحيح")
-        else:
-            replied_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-            target_message = q(
-                """
-                SELECT employee_id, subject
-                FROM employee_messages
-                WHERE id=?
-                """,
-                (int(message_id),),
-                one=True
-            )
-
-            q(
-                """
-                UPDATE employee_messages
-                SET reply=?, status='تم الرد', replied_at=?
-                WHERE id=?
-                """,
-                (reply, replied_at, int(message_id)),
-                commit=True
-            )
-
-            if target_message:
-                _send_push_to_employee(
-                    target_message["employee_id"],
-                    "📩 رد جديد من مدير النظام",
-                    f'تم الرد على رسالتك: {target_message["subject"]}',
-                    "/employee/messages",
-                    f"employee-message-reply:{message_id}:{replied_at}"
-                )
-
-            flash("تم إرسال الرد إلى الموظف وإشعاره")
-
-    rows = q(
-        """
-        SELECT
-            em.*,
-            e.name AS employee_name,
-            e.department,
-            e.job
-        FROM employee_messages em
-        JOIN employees e ON e.id=em.employee_id
-        ORDER BY em.id DESC
-        """
-    )
-
-    if not rows:
-        body = """
-        <div class="empty">لا توجد رسائل من الموظفين حالياً.</div>
-        """
-        return page("رسائل الموظفين", body)
-
-    body = ""
-    for row in rows:
-        reply_form = """
-        <form method="post" style="margin-top:15px;">
-            <input type="hidden" name="message_id" value="{id}">
-            <textarea name="reply" rows="4" placeholder="اكتب ردك للموظف..." required></textarea>
-            <button type="submit" style="background:#2f6f3e;">📨 إرسال الرد</button>
-        </form>
-        """.format(id=row["id"])
-
-        if row["reply"]:
-            reply_section = f"""
-            <div class="alert" style="background:#e9f7ef;border-right:6px solid #2f6f3e;margin-top:12px;">
-                <strong>الرد المرسل:</strong>
-                <p>{row["reply"]}</p>
-                <small>{row["replied_at"] or ""}</small>
+    <div id="adminMessenger" style="display:grid;grid-template-columns:minmax(240px,34%) 1fr;gap:12px;">
+        <div class="card" style="margin:0;padding:8px;max-height:68vh;overflow-y:auto;">
+            <div id="adminEmployeeList">
+                <div class="empty">جارٍ تحميل الموظفين...</div>
             </div>
-            """
-        else:
-            reply_section = reply_form
-
-        body += f"""
-        <div class="card">
-            <h3>✉️ {row["subject"]}</h3>
-            <p><strong>الموظف:</strong> {row["employee_name"]}</p>
-            <p><strong>الإدارة:</strong> {row["department"] or ""}</p>
-            <p><strong>المسمى الوظيفي:</strong> {row["job"] or ""}</p>
-            <p><strong>الرسالة:</strong></p>
-            <div class="alert" style="background:#f4f7fa;border-right:6px solid #7a4b00;">
-                {row["body"]}
-            </div>
-            <p><strong>الحالة:</strong> {row["status"]}</p>
-            <small>{row["created_at"]}</small>
-            {reply_section}
         </div>
-        """
 
-    return page("رسائل الموظفين", body)
+        <div class="card" style="margin:0;padding:10px;">
+            <div id="adminChatHeader" style="font-weight:bold;font-size:20px;padding:8px;border-bottom:1px solid #ddd;">
+                اختر موظفاً من القائمة
+            </div>
+
+            <div id="adminChatMessages" style="height:46vh;overflow-y:auto;background:#f6f8fa;border:1px solid #d8dee4;border-radius:12px;padding:12px;margin-top:10px;">
+                <div class="empty">اضغط على اسم الموظف لفتح المحادثة.</div>
+            </div>
+
+            <form id="adminChatForm" style="display:none;margin-top:10px;">
+                <textarea id="adminChatInput" rows="3" placeholder="اكتب رسالتك للموظف..." required></textarea>
+                <button type="submit" style="background:#123b5d;">📨 إرسال</button>
+            </form>
+        </div>
+    </div>
+
+    <style>
+    .admin-employee-item{
+        width:100%;
+        text-align:right;
+        border:0;
+        background:#fff;
+        border-bottom:1px solid #e1e5e9;
+        padding:12px 8px;
+        cursor:pointer;
+        border-radius:10px;
+        margin-bottom:4px;
+    }
+    .admin-employee-item.selected,
+    .admin-employee-item:hover{
+        background:#eef4f8;
+    }
+    .online-dot{
+        display:inline-block;
+        width:11px;
+        height:11px;
+        border-radius:50%;
+        background:#b8b8b8;
+        margin-left:6px;
+    }
+    .online-dot.online{
+        background:#19a34a;
+        box-shadow:0 0 0 2px #d8f4e1;
+    }
+    @media(max-width:800px){
+        #adminMessenger{grid-template-columns:1fr !important;}
+        #adminEmployeeList{display:flex;overflow-x:auto;gap:8px;}
+        .admin-employee-item{min-width:210px;}
+    }
+    </style>
+
+    <script>
+    (function(){
+        const list=document.getElementById("adminEmployeeList");
+        const header=document.getElementById("adminChatHeader");
+        const box=document.getElementById("adminChatMessages");
+        const form=document.getElementById("adminChatForm");
+        const input=document.getElementById("adminChatInput");
+        if(!list||!header||!box||!form||!input){return;}
+
+        let selected=null;
+        let lastCount=-1;
+
+        function esc(v){
+            return String(v||"")
+                .replace(/&/g,"&amp;")
+                .replace(/</g,"&lt;")
+                .replace(/>/g,"&gt;")
+                .replace(/"/g,"&quot;")
+                .replace(/'/g,"&#039;");
+        }
+
+        function renderEmployees(employees){
+
+            if(!employees.length){
+                list.innerHTML='<div class="empty">لا يوجد موظفون مسجلون.</div>';
+                return;
+            }
+
+            list.innerHTML=employees.map(function(e){
+                const on=e.online;
+                return '<button type="button" class="admin-employee-item '+
+                    (Number(selected)===Number(e.id)?"selected":"")+
+                    '" data-id="'+e.id+'">'+
+                    '<span class="online-dot '+(on?"online":"")+'"></span>'+
+                    '<strong>'+esc(e.name)+'</strong>'+
+                    '<div style="font-size:14px;color:#666;">'+
+                    esc(e.department)+(e.job?" - "+esc(e.job):"")+
+                    '</div>'+
+                    '<div style="font-size:13px;color:'+
+                    (on?"#16833c":"#888")+';">'+
+                    (on?"متصل الآن":"غير متصل")+
+                    '</div></button>';
+            }).join("");
+
+            list.querySelectorAll(".admin-employee-item").forEach(function(btn){
+                btn.addEventListener("click",function(){
+                    selected=Number(btn.dataset.id);
+                    lastCount=-1;
+                    renderEmployees(employees);
+                    loadChat();
+                });
+            });
+        }
+
+        async function loadEmployees(){
+            try{
+                const response=await fetch(
+                    "/api/admin/employee-status",
+                    {cache:"no-store"}
+                );
+                const data=await response.json();
+                if(data.ok){renderEmployees(data.employees||[]);}
+            }catch(e){}
+        }
+
+        async function loadChat(){
+            if(!selected){return;}
+
+            try{
+                const response=await fetch(
+                    "/api/admin/direct-chat/"+selected,
+                    {cache:"no-store"}
+                );
+                const data=await response.json();
+                if(!data.ok){return;}
+
+                const e=data.employee;
+
+                header.innerHTML=
+                    '<span class="online-dot '+(e.online?"online":"")+'"></span>'+
+                    '<strong>'+esc(e.name)+'</strong> '+
+                    '<span style="font-size:14px;color:'+
+                    (e.online?"#16833c":"#888")+
+                    ';">'+(e.online?"متصل الآن":"غير متصل")+
+                    '</span>';
+
+                const messages=data.messages||[];
+
+                if(messages.length!==lastCount){
+
+                    box.innerHTML=messages.length
+                        ?messages.map(function(m){
+                            const mine=m.sender_role==="admin";
+                            return '<div style="display:flex;justify-content:'+
+                                (mine?"flex-start":"flex-end")+
+                                ';margin:8px 0;"><div style="max-width:82%;padding:10px 13px;border-radius:14px;background:'+
+                                (mine?"#123b5d":"#e9eef3")+
+                                ';color:'+(mine?"#fff":"#222")+
+                                ';"><div>'+esc(m.body)+
+                                '</div><small style="opacity:.75;">'+
+                                esc(m.created_at)+
+                                '</small></div></div>';
+                        }).join("")
+                        :'<div class="empty">لا توجد رسائل بعد. ابدأ المحادثة.</div>';
+
+                    box.scrollTop=box.scrollHeight;
+                    lastCount=messages.length;
+                }
+
+                form.style.display="block";
+
+            }catch(e){}
+        }
+
+        form.addEventListener("submit",async function(event){
+            event.preventDefault();
+
+            if(!selected){return;}
+
+            const body=input.value.trim();
+            if(!body){return;}
+
+            input.disabled=true;
+
+            try{
+                const response=await fetch(
+                    "/api/admin/direct-chat/"+selected,
+                    {
+                        method:"POST",
+                        headers:{"Content-Type":"application/json"},
+                        body:JSON.stringify({body:body})
+                    }
+                );
+
+                const data=await response.json();
+
+                if(data.ok){
+                    input.value="";
+                    lastCount=-1;
+                    await loadChat();
+                }else{
+                    alert(data.message||"تعذر إرسال الرسالة.");
+                }
+
+            }catch(e){
+
+                alert("تعذر الاتصال بالخادم.");
+
+            }finally{
+
+                input.disabled=false;
+                input.focus();
+            }
+        });
+
+        loadEmployees();
+        setInterval(loadEmployees,5000);
+        setInterval(loadChat,3000);
+    })();
+    </script>
+    """
+
+    return page("رسائل الموظفين",body)
 
 
 # ============================================================
