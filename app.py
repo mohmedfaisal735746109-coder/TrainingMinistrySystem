@@ -1705,7 +1705,13 @@ def page(title, body):
                         : "رسالة غير مقروءة من موظف";
                     badge.style.cursor = count > 0 ? "pointer" : "default";
                     badge.onclick = count > 0 && data.latest_employee_id
-                        ? function(){ window.location.href = "/admin/employee-chat/" + data.latest_employee_id; }
+                        ? function(event){
+                            if(event){
+                                event.preventDefault();
+                                event.stopPropagation();
+                            }
+                            window.location.href = "/admin/employee-chat/" + data.latest_employee_id;
+                        }
                         : null;
                 }
 
@@ -6430,6 +6436,7 @@ def employee_direct_chat():
                     f"📩 رسالة واردة من: {sender_name}",
                     f"رسالة جديدة من الموظف: {sender_name}\\n{body[:150]}",
                     "/employee-messages",
+                    "/admin/employee-chat/" + str(employee_id),
                     "employee-message:" + str(employee_id) + ":" + now
                 )
         except Exception:
