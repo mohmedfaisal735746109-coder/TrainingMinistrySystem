@@ -2,6 +2,7 @@ import os
 from io import BytesIO
 import base64
 import json
+from html import escape
 from datetime import datetime, date
 from functools import wraps
 
