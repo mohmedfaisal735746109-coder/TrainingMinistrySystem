@@ -1703,9 +1703,12 @@ def page(title, body):
 
                 if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
                     try{
-                        new Notification("📩 رسالة واردة من موظف",{
+                        new Notification(
+                            senderName
+                                ? "📩 رسالة واردة من: " + senderName
+                                : "📩 رسالة واردة من موظف",{
                             body: senderName
-                                ? "من الموظف: " + senderName + " — اضغط لفتح رسائل الموظفين."
+                                ? "رسالة جديدة من الموظف: " + senderName + " — اضغط لفتح رسائل الموظفين."
                                 : "لديك رسالة جديدة من موظف. اضغط لفتح رسائل الموظفين.",
                             icon:"/static/icon-192.png",
                             tag:"admin-direct-messages"
@@ -6412,8 +6415,8 @@ def employee_direct_chat():
 
                 _send_push_to_employee(
                     admin["id"],
-                    "📩 رسالة واردة من موظف",
-                    f"من الموظف: {sender_name}\\n{body[:150]}",
+                    f"📩 رسالة واردة من: {sender_name}",
+                    f"رسالة جديدة من الموظف: {sender_name}\\n{body[:150]}",
                     "/employee-messages",
                     "employee-message:" + str(employee_id) + ":" + now
                 )
