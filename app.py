@@ -1703,6 +1703,10 @@ def page(title, body):
                     badge.title = senderName
                         ? "رسالة غير مقروءة من الموظف: " + senderName
                         : "رسالة غير مقروءة من موظف";
+                    badge.style.cursor = count > 0 ? "pointer" : "default";
+                    badge.onclick = count > 0 && data.latest_employee_id
+                        ? function(){ window.location.href = "/admin/employee-chat/" + data.latest_employee_id; }
+                        : null;
                 }
 
                 if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
@@ -6248,7 +6252,7 @@ def admin_unread_direct_count():
     )
     latest = q(
         """
-        SELECT e.name AS sender_name
+        SELECT d.employee_id, e.name AS sender_name
         FROM direct_messages d
         JOIN employees e
             ON e.id=d.employee_id
@@ -6266,6 +6270,10 @@ def admin_unread_direct_count():
         "latest_sender_name": (
             latest["sender_name"]
             if latest else ""
+        ),
+        "latest_employee_id": (
+            int(latest["employee_id"])
+            if latest and latest["employee_id"] is not None else None
         )
     })
 
