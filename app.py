@@ -6358,7 +6358,7 @@ def employee_messages():
 
 
 
-@app.route("/admin/employee-chat/<int:employee_id>", methods=["GET"])
+@app.route("/admin/employee-chat/<int:employee_id>", methods=["GET","POST"])
 @admin_required
 def admin_employee_chat_page(employee_id):
 
@@ -6375,6 +6375,82 @@ def admin_employee_chat_page(employee_id):
     if not employee:
         return redirect("/employee-messages")
 
+    if request.method=="POST":
+        body=request.form.get("body","").strip()
+
+        if body:
+            now=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            q(
+                """
+                INSERT INTO direct_messages(
+                    employee_id,sender_role,body,created_at
+                )
+                VALUES(?, 'admin', ?, ?)
+                """,
+                (employee_id,body,now),
+                commit=True
+            )
+
+            try:
+                _send_push_to_employee(
+                    employee_id,
+                    "💬 رسالة جديدة من مدير النظام",
+                    body[:150],
+                    "/employee/messages",
+                    "direct-chat:"+str(employee_id)+":"+now
+                )
+            except Exception:
+                pass
+
+        return redirect("/admin/employee-chat/"+str(employee_id))
+
+    rows=q(
+        """
+        SELECT id,sender_role,body,created_at
+        FROM direct_messages
+        WHERE employee_id=?
+        ORDER BY id ASC
+        """,
+        (employee_id,)
+    )
+
+    q(
+        """
+        UPDATE direct_messages
+        SET read_at=?
+        WHERE employee_id=?
+          AND sender_role='employee'
+          AND read_at IS NULL
+        """,
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            employee_id
+        ),
+        commit=True
+    )
+
+    messages_html="".join(
+        (
+            '<div style="display:flex;justify-content:'+
+            ("flex-start" if row["sender_role"]=="admin" else "flex-end")+
+            ';margin:8px 0;">'+
+            '<div style="max-width:85%;padding:11px 14px;border-radius:14px;background:'+
+            ("#123b5d" if row["sender_role"]=="admin" else "#e9eef3")+
+            ';color:'+
+            ("#fff" if row["sender_role"]=="admin" else "#222")+
+            ';">'+
+            '<div>'+escape(str(row["body"] or ""))+'</div>'+
+            '<small style="opacity:.75;">'+escape(str(row["created_at"] or ""))+
+            '</small></div></div>'
+        )
+        for row in rows
+    )
+
+    if not messages_html:
+        messages_html='<div style="text-align:center;color:#777;padding:50px 10px;">لا توجد رسائل بعد. ابدأ المحادثة.</div>'
+
+    online=_employee_is_online(employee["last_seen"])
     name=escape(str(employee["name"] or ""))
     department=escape(str(employee["department"] or ""))
     job=escape(str(employee["job"] or ""))
@@ -6384,91 +6460,23 @@ def admin_employee_chat_page(employee_id):
         <a href="/employee-messages">↩ العودة إلى رسائل الموظفين</a>
         <h2 style="color:#123b5d;margin:14px 0 6px;">💬 {name}</h2>
         <div style="color:#666;">{department}{' - '+job if job else ''}</div>
-        <div id="employeeOnlineStatus" style="margin-top:6px;color:#777;">جاري التحقق من حالة الاتصال...</div>
+        <div style="margin-top:6px;color:{'#16833c' if online else '#777'};">
+            {'🟢 متصل الآن' if online else '⚪ غير متصل'}
+        </div>
     </div>
 
     <div class="card">
-        <div id="directChatMessages"
-             style="min-height:300px;max-height:55vh;overflow-y:auto;background:#f6f8fa;border:1px solid #d8dee4;border-radius:12px;padding:12px;">
-            <div style="text-align:center;color:#777;padding:50px 10px;">جاري تحميل المحادثة...</div>
+        <div style="min-height:300px;max-height:55vh;overflow-y:auto;background:#f6f8fa;border:1px solid #d8dee4;border-radius:12px;padding:12px;">
+            {messages_html}
         </div>
 
-        <form id="directChatForm" style="margin-top:12px;">
-            <textarea id="directChatInput" rows="3"
-                      placeholder="اكتب رسالتك إلى {name}..." required></textarea>
+        <form method="POST" action="/admin/employee-chat/{employee_id}" style="margin-top:12px;">
+            <textarea name="body" rows="3"
+                      placeholder="اكتب رسالتك إلى {name}..."
+                      required></textarea>
             <button type="submit" style="background:#123b5d;">📨 إرسال الرسالة</button>
         </form>
     </div>
-
-    <script>
-    (function(){{
-        const box=document.getElementById("directChatMessages");
-        const form=document.getElementById("directChatForm");
-        const input=document.getElementById("directChatInput");
-        const status=document.getElementById("employeeOnlineStatus");
-        const employeeId={employee_id};
-
-        function esc(v){{
-            return String(v||"")
-                .replace(/&/g,"&amp;")
-                .replace(/</g,"&lt;")
-                .replace(/>/g,"&gt;")
-                .replace(/"/g,"&quot;")
-                .replace(/'/g,"&#039;");
-        }}
-
-        function draw(d){{
-            if(d.employee){{
-                status.textContent=d.employee.online?"🟢 متصل الآن":"⚪ غير متصل";
-                status.style.color=d.employee.online?"#16833c":"#777";
-            }}
-            const messages=d.messages||[];
-            box.innerHTML=messages.length?messages.map(function(m){{
-                const mine=m.sender_role==="admin";
-                return '<div style="display:flex;justify-content:'+(mine?"flex-start":"flex-end")+';margin:8px 0;">'+
-                    '<div style="max-width:85%;padding:11px 14px;border-radius:14px;background:'+(mine?"#123b5d":"#e9eef3")+';color:'+(mine?"#fff":"#222")+';">'+
-                    '<div>'+esc(m.body)+'</div><small style="opacity:.75;">'+esc(m.created_at)+'</small></div></div>';
-            }}).join(""):'<div style="text-align:center;color:#777;padding:50px 10px;">لا توجد رسائل بعد. ابدأ المحادثة.</div>';
-            box.scrollTop=box.scrollHeight;
-        }}
-
-        async function load(){{
-            try{{
-                const r=await fetch("/api/admin/direct-chat/"+employeeId+"?t="+Date.now(),{{cache:"no-store"}});
-                const d=await r.json();
-                if(d.ok) draw(d);
-                else status.textContent=d.message||"تعذر تحميل المحادثة";
-            }}catch(err){{
-                status.textContent="تعذر تحميل المحادثة";
-            }}
-        }}
-
-        form.addEventListener("submit",async function(ev){{
-            ev.preventDefault();
-            const body=input.value.trim();
-            if(!body)return;
-            input.disabled=true;
-            try{{
-                const r=await fetch("/api/admin/direct-chat/"+employeeId,{{
-                    method:"POST",
-                    headers:{{"Content-Type":"application/json"}},
-                    body:JSON.stringify({{body:body}})
-                }});
-                const d=await r.json();
-                if(d.ok){{input.value="";draw(d);}}
-                else alert(d.message||"تعذر إرسال الرسالة.");
-            }}catch(err){{
-                alert("تعذر الاتصال بالخادم.");
-            }}finally{{
-                input.disabled=false;
-                input.focus();
-            }}
-        }});
-
-        load();
-        setInterval(load,3000);
-    }})();
-    </script>
     """
 
     return page("محادثة الموظف",body)
