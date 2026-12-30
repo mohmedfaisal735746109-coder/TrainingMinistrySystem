@@ -1599,7 +1599,7 @@ def page(title, body):
 
             <a href="/employee-messages">
                 📩 رسائل الموظفين
-                <span id="adminUnreadBadge" style="display:none;background:#d93025;color:#fff;border-radius:999px;padding:1px 8px;font-size:16px;margin-right:5px;">0</span>
+                <span id="adminUnreadBadge" style="display:none;background:#d93025;color:#fff;border-radius:999px;padding:3px 10px;font-size:15px;font-weight:bold;margin-right:5px;white-space:normal;">رسالة غير مقروءة</span>
             </a>
 
             <a href="/training-needs/admin">
@@ -1694,11 +1694,15 @@ def page(title, body):
                 const senderName = String(data.latest_sender_name || "").trim();
 
                 if(badge){
-                    badge.textContent = count > 99 ? "99+" : String(count);
+                    badge.textContent = count > 0
+                        ? (senderName
+                            ? "🔴 رسالة غير مقروءة من الموظف: " + senderName + (count > 1 ? " (" + count + ")" : "")
+                            : "🔴 رسالة غير مقروءة من موظف" + (count > 1 ? " (" + count + ")" : ""))
+                        : "";
                     badge.style.display = count > 0 ? "inline-block" : "none";
                     badge.title = senderName
-                        ? "رسالة جديدة من الموظف: " + senderName
-                        : "رسالة جديدة من موظف";
+                        ? "رسالة غير مقروءة من الموظف: " + senderName
+                        : "رسالة غير مقروءة من موظف";
                 }
 
                 if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
