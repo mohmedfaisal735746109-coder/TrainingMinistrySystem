@@ -1599,6 +1599,7 @@ def page(title, body):
 
             <a href="/employee-messages">
                 📩 رسائل الموظفين
+                <span id="adminUnreadBadge" style="display:none;background:#d93025;color:#fff;border-radius:999px;padding:1px 8px;font-size:16px;margin-right:5px;">0</span>
             </a>
 
             <a href="/training-needs/admin">
@@ -1676,6 +1677,80 @@ def page(title, body):
         {{ body|safe }}
 
     </main>
+
+    {% if session.get('role') == 'admin' %}
+    <script>
+    (function(){
+        let lastUnread = 0;
+
+        async function checkAdminMessages(){
+            try{
+                const response = await fetch("/api/admin/unread-direct-count",{cache:"no-store"});
+                if(!response.ok) return;
+                const data = await response.json();
+                const count = Number(data.count || 0);
+                const badge = document.getElementById("adminUnreadBadge");
+
+                if(badge){
+                    badge.textContent = count > 99 ? "99+" : String(count);
+                    badge.style.display = count > 0 ? "inline-block" : "none";
+                }
+
+                if(count > lastUnread && lastUnread >= 0 && "Notification" in window && Notification.permission === "granted"){
+                    try{
+                        new Notification("📩 رسالة واردة من موظف",{
+                            body:"لديك رسالة جديدة من موظف. اضغط لفتح رسائل الموظفين.",
+                            icon:"/static/icon-192.png",
+                            tag:"admin-direct-messages"
+                        });
+                    }catch(e){}
+                }
+                lastUnread = count;
+            }catch(e){}
+        }
+
+        async function subscribeAdminPush(){
+            try{
+                if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+                if(Notification.permission !== "granted") return;
+
+                const registration = await navigator.serviceWorker.register("/sw.js",{scope:"/"});
+                const ready = await navigator.serviceWorker.ready;
+                const keyResponse = await fetch("/push/public-key",{cache:"no-store"});
+                if(!keyResponse.ok) return;
+                const keyData = await keyResponse.json();
+                if(!keyData.public_key) return;
+
+                function urlBase64ToUint8Array(base64String){
+                    const padding="=".repeat((4-base64String.length%4)%4);
+                    const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+                    const rawData=window.atob(base64);
+                    return Uint8Array.from([...rawData].map(char=>char.charCodeAt(0)));
+                }
+
+                const key=urlBase64ToUint8Array(keyData.public_key);
+                let subscription=await ready.pushManager.getSubscription();
+                if(!subscription){
+                    subscription=await ready.pushManager.subscribe({
+                        userVisibleOnly:true,
+                        applicationServerKey:key
+                    });
+                }
+
+                await fetch("/push/subscribe",{
+                    method:"POST",
+                    headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify(subscription)
+                });
+            }catch(e){}
+        }
+
+        checkAdminMessages();
+        setInterval(checkAdminMessages,5000);
+        subscribeAdminPush();
+    })();
+    </script>
+    {% endif %}
 
     {% if session.get('role') == 'employee' %}
     <script>
@@ -2958,13 +3033,63 @@ def push_public_key():
     })
 
 
+def _send_push_to_admin(title, body, url="/employee-messages", event_key=None):
+    admin_id = session.get("employee_id")
+    if not admin_id:
+        row = q(
+            "SELECT id FROM employees WHERE username=?",
+            (ADMIN_EMAIL,),
+            one=True
+        )
+        admin_id = row["id"] if row else None
+
+    if not admin_id:
+        return 0
+
+    rows = q(
+        """
+        SELECT *
+        FROM push_subscriptions
+        WHERE employee_id=?
+        ORDER BY id
+        """,
+        (admin_id,)
+    )
+
+    sent = 0
+    for row in rows:
+        subscription = {
+            "endpoint": row["endpoint"],
+            "keys": {
+                "p256dh": row["p256dh"],
+                "auth": row["auth"]
+            }
+        }
+        try:
+            _send_push(
+                subscription,
+                {"title": title, "body": body, "url": url}
+            )
+            sent += 1
+        except WebPushException as error:
+            status_code = getattr(error, "status_code", None)
+            if status_code in (404, 410):
+                q("DELETE FROM push_subscriptions WHERE id=?", (row["id"],), commit=True)
+            else:
+                app.logger.exception("Admin push notification error")
+        except Exception:
+            app.logger.exception("Admin push notification error")
+
+    return sent
+
+
 @app.route("/push/subscribe", methods=["POST"])
 def push_subscribe():
     # Return JSON for API calls instead of redirecting fetch() to the login page.
-    if session.get("role") != "employee" or not session.get("employee_id"):
+    if session.get("role") not in ("employee", "admin") or not session.get("employee_id"):
         return jsonify({
             "ok": False,
-            "message": "انتهت جلسة الموظف. سجّل الدخول مجدداً ثم فعّل الإشعارات."
+            "message": "انتهت الجلسة. سجّل الدخول مجدداً."
         }), 401
 
     try:
@@ -6093,6 +6218,21 @@ def admin_employee_status():
             for row in rows
         ]
     })
+
+
+@app.route("/api/admin/unread-direct-count", methods=["GET"])
+@admin_required
+def admin_unread_direct_count():
+    row = q(
+        """
+        SELECT COUNT(*) AS count
+        FROM direct_messages
+        WHERE sender_role='employee'
+          AND read_at IS NULL
+        """,
+        one=True
+    )
+    return jsonify({"ok": True, "count": int(row["count"] or 0)})
 
 
 @app.route("/api/admin/direct-chat/<int:employee_id>", methods=["GET","POST"])
