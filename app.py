@@ -6397,14 +6397,27 @@ def employee_messages_admin():
     <style>
     .admin-employee-item{
         width:100%;
+        display:block;
         text-align:right;
-        border:0;
-        background:#fff;
+        border:1px solid #e1e5e9;
+        background:#fff !important;
+        color:#123b5d !important;
         border-bottom:1px solid #e1e5e9;
-        padding:12px 8px;
+        padding:14px 10px;
         cursor:pointer;
         border-radius:10px;
-        margin-bottom:4px;
+        margin-bottom:6px;
+        position:relative;
+        z-index:5;
+        pointer-events:auto;
+    }
+    .admin-employee-item strong,
+    .admin-employee-item div{
+        color:#123b5d !important;
+    }
+    .admin-employee-item:hover,
+    .admin-employee-item.selected{
+        background:#eef4f8 !important;
     }
     .admin-employee-item.selected,
     .admin-employee-item:hover{
@@ -6461,26 +6474,20 @@ def employee_messages_admin():
                 const on=e.online;
                 return '<button type="button" class="admin-employee-item '+
                     (Number(selected)===Number(e.id)?"selected":"")+
-                    '" data-id="'+e.id+'">'+
+                    '" data-id="'+e.id+'" '+
+                    'onclick="window.openAdminEmployeeChat('+Number(e.id)+');">'+
                     '<span class="online-dot '+(on?"online":"")+'"></span>'+
-                    '<strong>'+esc(e.name)+'</strong>'+
-                    '<div style="font-size:14px;color:#666;">'+
+                    '<strong style="color:#123b5d !important;font-size:18px;">'+
+                    esc(e.name)+
+                    '</strong>'+
+                    '<div style="font-size:14px;color:#555 !important;">'+
                     esc(e.department)+(e.job?" - "+esc(e.job):"")+
                     '</div>'+
                     '<div style="font-size:13px;color:'+
-                    (on?"#16833c":"#888")+';">'+
-                    (on?"متصل الآن":"غير متصل")+
+                    (on?"#16833c":"#777")+' !important;">'+
+                    (on?"● متصل الآن":"○ غير متصل")+
                     '</div></button>';
             }).join("");
-
-            list.querySelectorAll(".admin-employee-item").forEach(function(btn){
-                btn.addEventListener("click",function(){
-                    selected=Number(btn.dataset.id);
-                    lastCount=-1;
-                    renderEmployees(employees);
-                    loadChat();
-                });
-            });
         }
 
         async function loadEmployees(){
@@ -6493,6 +6500,20 @@ def employee_messages_admin():
                 if(data.ok){renderEmployees(data.employees||[]);}
             }catch(e){}
         }
+
+        window.openAdminEmployeeChat=async function(employeeId){
+            selected=Number(employeeId);
+            lastCount=-1;
+            await loadChat();
+
+            const chatPanel=document.getElementById("adminChatHeader");
+            if(chatPanel){
+                chatPanel.scrollIntoView({
+                    behavior:"smooth",
+                    block:"start"
+                });
+            }
+        };
 
         async function loadChat(){
             if(!selected){return;}
