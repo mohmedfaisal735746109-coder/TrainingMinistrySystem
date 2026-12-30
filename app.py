@@ -839,6 +839,14 @@ def init_db():
             """
         )
 
+        # ترقية جدول المحادثات المباشرة القديم إذا كان موجوداً قبل إضافة read_at
+        cursor.execute(
+            """
+            ALTER TABLE direct_messages
+            ADD COLUMN IF NOT EXISTS read_at TEXT
+            """
+        )
+
         # جدول تسجيل الموظفين في الدورات التدريبية
         cursor.execute(
             """
