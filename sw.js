@@ -48,6 +48,9 @@ self.addEventListener("push", event => {
     dir: "rtl",
     lang: "ar",
     vibrate: [200, 100, 200],
+    requireInteraction: true,
+    renotify: true,
+    tag: data.tag || ("training-ministry-" + Date.now()),
     data: {
       url: data.url || "/employee"
     }
