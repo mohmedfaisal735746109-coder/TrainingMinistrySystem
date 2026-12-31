@@ -6697,10 +6697,30 @@ def admin_employee_chat_page(employee_id):
             )
 
             try:
+                unread_row = q(
+                    """
+                    SELECT COUNT(*) AS count
+                    FROM direct_messages
+                    WHERE employee_id=?
+                      AND sender_role='admin'
+                      AND read_at IS NULL
+                    """,
+                    (employee_id,),
+                    one=True
+                )
+
+                unread_count = int(unread_row["count"] or 0)
+
+                unread_text = (
+                    "يوجد لديك رسالة من مدير النظام."
+                    if unread_count == 1
+                    else f"يوجد لديك {unread_count} رسائل غير مقروءة من مدير النظام."
+                )
+
                 _send_push_to_employee(
                     employee_id,
-                    "💬 رسالة جديدة من مدير النظام",
-                    body[:150],
+                    "📩 يوجد لديك رسالة من مدير النظام",
+                    unread_text,
                     "/employee/messages",
                     "direct-chat:"+str(employee_id)+":"+now
                 )
